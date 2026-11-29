@@ -155,6 +155,17 @@ To run the application locally, provide your Google Gemini API key by setting up
      uv run streamlit run app.py --server.headless true
      ```
 
+### Debug mode
+
+Enable **Debug mode** in the sidebar to inspect the query embedding, Chroma retrieval
+results and stored-vector samples, the prompt sent to Gemini, the model response,
+token usage (when supplied by the model), and per-step timings. Full vector values
+are shown in expandable panels.
+
+Debug output includes user questions, retrieved document text, and prompts. Keep it
+disabled on shared or public deployments unless exposing that information is
+intentional. API keys are not included in the debug trace.
+
 ## 🔄 6. Package Maintenance & Updates
 
 Whenever you need to add, upgrade, or sync project packages:

@@ -1,6 +1,9 @@
+from typing import Any
+
 import streamlit as st
 
 from src.config import DATA_DIRECTORY, PAGE_ICON, PAGE_TITLE
+from src.rag import RAGSystem
 
 
 def show_page_header() -> None:
@@ -32,6 +35,22 @@ def show_document_inventory() -> None:
             )
 
 
+def show_debug_toggle() -> bool:
+    """Show the opt-in debug toggle and explain what it reveals."""
+    with st.sidebar:
+        debug_mode = st.toggle(
+            "Debug mode",
+            value=False,
+            help="Show embedding vectors, retrieved chunks, model prompts, responses, and timings.",
+        )
+        if debug_mode:
+            st.warning(
+                "Debug details include your question, retrieved document text, and model prompt. "
+                "Do not enable this on a shared or public deployment."
+            )
+    return debug_mode
+
+
 def show_api_key_message() -> None:
     """Prompt the user to configure GOOGLE_API_KEY."""
     st.info(
@@ -48,14 +67,81 @@ def show_missing_pdfs_message() -> None:
     )
 
 
-def render_chat(rag_chain) -> None:
-    """Render chat history and handle new user prompts against the RAG chain."""
+def _render_debug_trace(trace: dict[str, Any]) -> None:
+    """Display diagnostic details for one RAG request."""
+    with st.expander("🔍 Debug details"):
+        st.caption(
+            "This trace contains request text and retrieved source content. "
+            "API keys are not included."
+        )
+        st.write(
+            {
+                "embedding_seconds": round(trace["embedding_seconds"], 3),
+                "chroma_search_seconds": round(trace["retrieval_seconds"], 3),
+                "gemini_seconds": round(trace["model_seconds"], 3),
+            }
+        )
+
+        with st.expander("Embedding request and query vector"):
+            st.write("Text sent for embedding:", trace["question"])
+            st.write("Vector dimensions:", len(trace["query_embedding"]))
+            st.json(trace["query_embedding"])
+
+        with st.expander("Chroma retrieval results"):
+            for index, document in enumerate(trace["retrieved_documents"], start=1):
+                st.markdown(
+                    f"**{index}. {document['source']} — page {document['page']} "
+                    f"(score: {document['score']})**"
+                )
+                st.write(document["content"])
+
+        st.markdown("**Gemini request**")
+        st.write(
+            {
+                "model": trace["model"],
+                "temperature": trace["temperature"],
+                "messages": trace["prompt_messages"],
+            }
+        )
+        st.markdown("**Gemini response**")
+        st.write(trace["response"])
+        if trace["usage_metadata"]:
+            st.write("Token usage:", trace["usage_metadata"])
+        if trace["response_metadata"]:
+            st.write("Response metadata:", trace["response_metadata"])
+
+
+def _render_index_vectors(rag_system: RAGSystem) -> None:
+    """Display a small sample of vectors currently stored in Chroma."""
+    with st.expander("Chroma stored-vector samples"):
+        samples = rag_system.get_index_debug_samples()
+        if not samples:
+            st.info("Chroma does not currently contain any indexed chunks.")
+            return
+
+        for index, sample in enumerate(samples, start=1):
+            with st.expander(
+                f"Vector {index}: {sample['source']} — page {sample['page']}"
+            ):
+                st.caption(f"Chunk ID: {sample['id']}")
+                st.write("Stored text chunk:", sample["content"])
+                st.write("Vector dimensions:", len(sample["embedding"]))
+                st.json(sample["embedding"])
+
+
+def render_chat(rag_system: RAGSystem, debug_mode: bool = False) -> None:
+    """Render chat history and handle prompts using the RAG system."""
     if "messages" not in st.session_state:
         st.session_state.messages = []
 
     for message in st.session_state.messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
+            if debug_mode and message.get("debug"):
+                _render_debug_trace(message["debug"])
+
+    if debug_mode:
+        _render_index_vectors(rag_system)
 
     # User Chat Input
     if user_query := st.chat_input(
@@ -67,7 +153,15 @@ def render_chat(rag_chain) -> None:
 
         # Generate RAG Response
         with st.chat_message("assistant"), st.spinner("Searching official documents..."):
-            response = rag_chain.invoke(user_query)
+            response, debug_trace = rag_system.answer_question(
+                user_query,
+                debug=debug_mode,
+            )
             st.markdown(response)
+            if debug_mode and debug_trace:
+                _render_debug_trace(debug_trace)
 
-        st.session_state.messages.append({"role": "assistant", "content": response})
+        assistant_message = {"role": "assistant", "content": response}
+        if debug_trace:
+            assistant_message["debug"] = debug_trace
+        st.session_state.messages.append(assistant_message)

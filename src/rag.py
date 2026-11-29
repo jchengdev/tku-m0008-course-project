@@ -1,15 +1,109 @@
+from dataclasses import dataclass
 from pathlib import Path
+from time import perf_counter
+from typing import Any
 
 import streamlit as st
 from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import RunnablePassthrough
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from src.config import CHAT_MODEL, CHROMA_DIRECTORY, DATA_DIRECTORY, EMBEDDING_MODEL
+
+
+@dataclass
+class RAGSystem:
+    """Resources and operations for answering questions from the indexed documents."""
+
+    embeddings: GoogleGenerativeAIEmbeddings
+    vectorstore: Chroma
+    llm: ChatGoogleGenerativeAI
+    prompt: ChatPromptTemplate
+
+    def answer_question(
+        self, question: str, *, debug: bool = False
+    ) -> tuple[str, dict[str, Any] | None]:
+        """Retrieve relevant context and answer, optionally returning a debug trace."""
+        embedding_started = perf_counter()
+        query_embedding = self.embeddings.embed_query(question)
+        embedding_seconds = perf_counter() - embedding_started
+
+        retrieval_started = perf_counter()
+        retrieved = self.vectorstore.similarity_search_by_vector_with_relevance_scores(
+            embedding=query_embedding,
+            k=4,
+        )
+        retrieval_seconds = perf_counter() - retrieval_started
+        documents = [document for document, _score in retrieved]
+        context = _format_docs(documents)
+
+        prompt_value = self.prompt.invoke(
+            {"context": context, "question": question}
+        )
+        model_started = perf_counter()
+        model_response = self.llm.invoke(prompt_value)
+        response = StrOutputParser().invoke(model_response)
+        model_seconds = perf_counter() - model_started
+
+        if not debug:
+            return response, None
+
+        prompt_messages = [
+            {"role": message.type, "content": message.content}
+            for message in prompt_value.to_messages()
+        ]
+        response_metadata = model_response.response_metadata or {}
+        return response, {
+            "question": question,
+            "query_embedding": query_embedding,
+            "embedding_seconds": embedding_seconds,
+            "retrieval_seconds": retrieval_seconds,
+            "model_seconds": model_seconds,
+            "retrieved_documents": [
+                {
+                    "source": Path(document.metadata.get("source", "Unknown")).name,
+                    "page": document.metadata.get("page", 0) + 1,
+                    "score": score,
+                    "content": document.page_content,
+                }
+                for document, score in retrieved
+            ],
+            "model": CHAT_MODEL,
+            "temperature": 0.1,
+            "prompt_messages": prompt_messages,
+            "response": response,
+            "usage_metadata": model_response.usage_metadata,
+            "response_metadata": {
+                key: response_metadata[key]
+                for key in ("model_name", "finish_reason")
+                if key in response_metadata
+            },
+        }
+
+    def get_index_debug_samples(self, limit: int = 2) -> list[dict[str, Any]]:
+        """Return a small sample of vectors and source chunks stored in Chroma."""
+        stored = self.vectorstore.get(
+            limit=limit,
+            include=["embeddings", "documents", "metadatas"],
+        )
+        embeddings = stored.get("embeddings")
+        samples = []
+        for index, chunk_id in enumerate(stored["ids"]):
+            vector = embeddings[index] if embeddings is not None else []
+            metadata = (stored.get("metadatas") or [])[index] or {}
+            samples.append(
+                {
+                    "id": chunk_id,
+                    "source": Path(metadata.get("source", "Unknown")).name,
+                    "page": metadata.get("page", 0) + 1,
+                    "content": (stored.get("documents") or [])[index],
+                    "embedding": [float(value) for value in vector],
+                }
+            )
+        return samples
 
 
 def _format_docs(docs) -> str:
@@ -25,8 +119,8 @@ def _format_docs(docs) -> str:
 
 
 @st.cache_resource(show_spinner="Indexing official PDF documents...")
-def get_rag_chain(api_key_token: str):
-    """Build and cache the RAG chain from PDFs inside DATA_DIRECTORY."""
+def get_rag_system(api_key_token: str) -> tuple[RAGSystem | None, list[str]]:
+    """Build and cache the RAG system from PDFs inside DATA_DIRECTORY."""
     DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
     pdf_files = sorted(DATA_DIRECTORY.glob("*.pdf"))
 
@@ -54,7 +148,6 @@ def get_rag_chain(api_key_token: str):
         embedding=embeddings,
         persist_directory=str(CHROMA_DIRECTORY),
     )
-    retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
     llm = ChatGoogleGenerativeAI(
         model=CHAT_MODEL,
@@ -76,10 +169,12 @@ Question: {question}
 Answer:"""
     )
 
-    rag_chain = (
-        {"context": retriever | _format_docs, "question": RunnablePassthrough()}
-        | prompt
-        | llm
-        | StrOutputParser()
+    return (
+        RAGSystem(
+            embeddings=embeddings,
+            vectorstore=vectorstore,
+            llm=llm,
+            prompt=prompt,
+        ),
+        [p.name for p in pdf_files],
     )
-    return rag_chain, [p.name for p in pdf_files]
