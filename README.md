@@ -7,17 +7,25 @@ A RAG-based AI assistant designed to provide accurate, context-grounded informat
 ```text
 tku-m0008-course-project/
 │
-├── .venv/                 # Isolated Python 3.11 virtual environment (ignored by Git)
-├── .streamlit/            # Streamlit settings & local secrets
+├── .devcontainer/
+│   └── devcontainer.json  # VS Code development container configuration
+├── .streamlit/
 │   └── secrets.toml       # Local API key storage (ignored by Git — never commit!)
-├── .chroma_db/            # Local Chroma vector database cache (ignored by Git)
-├── data/                  # Curated official PDF reference documents
-├── .gitattributes         # Enforces LF line endings globally for cross-platform Git sync
-├── .gitignore             # Excludes .venv, secrets.toml, vector DB cache, and OS junk
+├── .venv/                 # Isolated Python environment (ignored by Git)
+├── .chroma_db/            # Local Chroma vector database (ignored by Git)
+├── data/                  # Current PDF reference documents
+├── src/
+│   ├── auth.py            # API key resolution
+│   ├── config.py          # Paths, model names, and app settings
+│   ├── rag.py             # Document indexing, retrieval, and Gemini RAG system
+│   └── ui.py              # Streamlit page, sidebar, and chat UI
+├── .gitattributes         # Enforces LF line endings for cross-platform Git sync
+├── .gitignore             # Excludes local environments, secrets, vector DB, and OS files
 ├── .python-version        # Pins Python 3.11 across machines
-├── pyproject.toml         # Project definition & dependencies list (like package.json)
-├── uv.lock                # Pinned dependency lockfile (like package-lock.json)
-└── app.py                 # Main Streamlit + RAG application code
+├── app.py                 # Streamlit entry point; coordinates auth, RAG, and UI
+├── pyproject.toml         # Project metadata and dependencies
+├── README.md              # Project setup and usage guide
+└── uv.lock                # Pinned dependency lockfile
 ```
 
 ## 🚀 1. Clone the Repository & Configure Git
@@ -186,7 +194,7 @@ uv sync
 
 ## ☁️ 7. Deployment to Streamlit Community Cloud
 
-1. Push your repository to GitHub (ensure `app.py`, `pyproject.toml`, `uv.lock`, `.python-version`, `.gitattributes`, `.gitignore`, and your `data/` folder are committed).
+1. Push your repository to GitHub (ensure `app.py`, the `src/` package, `pyproject.toml`, `uv.lock`, `.python-version`, `.gitattributes`, `.gitignore`, and your `data/` folder are committed).
 2. Log in to [Streamlit Community Cloud](https://share.streamlit.io/).
 3. Click **New app**, select your GitHub repository, branch (`main`), and main file path (`app.py`).
 4. Under **Advanced settings > Secrets**, paste your production API key using the exact same TOML format shown in Section 4.
