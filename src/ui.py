@@ -79,6 +79,11 @@ def _render_debug_trace(trace: dict[str, Any]) -> None:
                 "embedding_seconds": round(trace["embedding_seconds"], 3),
                 "chroma_search_seconds": round(trace["retrieval_seconds"], 3),
                 "gemini_seconds": round(trace["model_seconds"], 3),
+                "time_to_first_gemini_token_seconds": (
+                    round(trace["time_to_first_token_seconds"], 3)
+                    if trace["time_to_first_token_seconds"] is not None
+                    else None
+                ),
             }
         )
 
@@ -151,13 +156,46 @@ def render_chat(rag_system: RAGSystem, debug_mode: bool = False) -> None:
         with st.chat_message("user"):
             st.markdown(user_query)
 
-        # Generate RAG Response
-        with st.chat_message("assistant"), st.spinner("Searching official documents..."):
-            response, debug_trace = rag_system.answer_question(
-                user_query,
-                debug=debug_mode,
+        # Generate the answer while reporting retrieval/model progress and tokens.
+        with st.chat_message("assistant"):
+            status = st.status("Starting document search...", expanded=True)
+            response_placeholder = st.empty()
+            streamed_parts = []
+
+            def report_progress(message: str) -> None:
+                status.write(message)
+
+            def show_token(token: str) -> None:
+                streamed_parts.append(token)
+                response_placeholder.markdown("".join(streamed_parts))
+
+            def show_gemini_request(messages: list[dict[str, str]]) -> None:
+                with status.expander("Gemini request (before sending)"):
+                    st.write({"model": rag_system.llm.model, "messages": messages})
+
+            try:
+                response, debug_trace = rag_system.answer_question(
+                    user_query,
+                    debug=debug_mode,
+                    progress_callback=report_progress,
+                    token_callback=show_token,
+                    request_callback=show_gemini_request,
+                )
+            except Exception:
+                status.update(
+                    label="The request failed. See the error details below.",
+                    state="error",
+                    expanded=True,
+                )
+                raise
+
+            if not streamed_parts:
+                response_placeholder.markdown(response)
+            status.update(
+                label="Answer generated",
+                state="complete",
+                expanded=False,
             )
-            st.markdown(response)
             if debug_mode and debug_trace:
                 _render_debug_trace(debug_trace)
 

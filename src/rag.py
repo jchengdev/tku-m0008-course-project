@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any
+from typing import Any, Callable
 
 import streamlit as st
 from langchain_chroma import Chroma
@@ -24,13 +24,23 @@ class RAGSystem:
     prompt: ChatPromptTemplate
 
     def answer_question(
-        self, question: str, *, debug: bool = False
+        self,
+        question: str,
+        *,
+        debug: bool = False,
+        progress_callback: Callable[[str], None] | None = None,
+        token_callback: Callable[[str], None] | None = None,
+        request_callback: Callable[[list[dict[str, str]]], None] | None = None,
     ) -> tuple[str, dict[str, Any] | None]:
         """Retrieve relevant context and answer, optionally returning a debug trace."""
+        if progress_callback:
+            progress_callback(f"Embedding the question with {EMBEDDING_MODEL}...")
         embedding_started = perf_counter()
         query_embedding = self.embeddings.embed_query(question)
         embedding_seconds = perf_counter() - embedding_started
 
+        if progress_callback:
+            progress_callback("Searching Chroma for the 4 most relevant chunks...")
         retrieval_started = perf_counter()
         retrieved = self.vectorstore.similarity_search_by_vector_with_relevance_scores(
             embedding=query_embedding,
@@ -40,21 +50,61 @@ class RAGSystem:
         documents = [document for document, _score in retrieved]
         context = _format_docs(documents)
 
+        if progress_callback:
+            sources = ", ".join(
+                f"{Path(document.metadata.get('source', 'Unknown')).name}"
+                f" p.{document.metadata.get('page', 0) + 1}"
+                for document in documents
+            )
+            progress_callback(
+                f"Retrieved {len(documents)} chunk(s)"
+                + (f": {sources}" if sources else ".")
+            )
+
+        if progress_callback:
+            progress_callback("Preparing the grounded prompt for Gemini...")
         prompt_value = self.prompt.invoke(
             {"context": context, "question": question}
         )
-        model_started = perf_counter()
-        model_response = self.llm.invoke(prompt_value)
-        response = StrOutputParser().invoke(model_response)
-        model_seconds = perf_counter() - model_started
-
-        if not debug:
-            return response, None
-
         prompt_messages = [
             {"role": message.type, "content": message.content}
             for message in prompt_value.to_messages()
         ]
+        if debug and request_callback:
+            request_callback(prompt_messages)
+
+        if progress_callback:
+            progress_callback(
+                f"Sending the request to {CHAT_MODEL}; waiting for the first token..."
+            )
+        model_started = perf_counter()
+        first_token_seconds = None
+        response_parts = []
+        model_response = None
+        output_parser = StrOutputParser()
+        for chunk in self.llm.stream(prompt_value):
+            if model_response is None:
+                model_response = chunk
+            else:
+                model_response += chunk
+            text = output_parser.invoke(chunk)
+            if text:
+                if first_token_seconds is None:
+                    first_token_seconds = perf_counter() - model_started
+                    if progress_callback:
+                        progress_callback("Gemini is streaming its response...")
+                response_parts.append(text)
+                if token_callback:
+                    token_callback(text)
+
+        response = "".join(response_parts)
+        model_seconds = perf_counter() - model_started
+
+        if model_response is None:
+            raise RuntimeError("Gemini returned no response chunks.")
+        if not debug:
+            return response, None
+
         response_metadata = model_response.response_metadata or {}
         return response, {
             "question": question,
@@ -62,6 +112,7 @@ class RAGSystem:
             "embedding_seconds": embedding_seconds,
             "retrieval_seconds": retrieval_seconds,
             "model_seconds": model_seconds,
+            "time_to_first_token_seconds": first_token_seconds,
             "retrieved_documents": [
                 {
                     "source": Path(document.metadata.get("source", "Unknown")).name,
