@@ -18,7 +18,9 @@ tku-m0008-course-project/
 │   ├── auth.py            # API key resolution
 │   ├── config.py          # Paths, model names, and app settings
 │   ├── rag.py             # Document indexing, retrieval, and Gemini RAG system
-│   └── ui.py              # Streamlit page, sidebar, and chat UI
+│   ├── rag_debug.py       # RAG debug traces and Chroma vector diagnostics
+│   ├── ui.py              # Main Streamlit page and chat UI
+│   └── ui_debug.py        # Debug controls and diagnostic rendering
 ├── .gitattributes         # Enforces LF line endings for cross-platform Git sync
 ├── .gitignore             # Excludes local environments, secrets, vector DB, and OS files
 ├── .python-version        # Pins Python 3.11 across machines
@@ -170,7 +172,8 @@ results and stored-vector samples, the prompt sent to Gemini, the model response
 token usage (when supplied by the model), and per-step timings. During a request,
 the app reports embedding and retrieval progress, shows the Gemini prompt before
 sending it, and streams the generated answer into the chat. Full vector values are
-shown in expandable panels.
+shown in expandable panels. The debug toggle is locked while a response is being
+generated so the current request's debug setting stays consistent.
 
 Debug output includes user questions, retrieved document text, and prompts. Keep it
 disabled on shared or public deployments unless exposing that information is

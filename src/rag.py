@@ -1,7 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Callable
 
 import streamlit as st
 from langchain_chroma import Chroma
@@ -12,6 +12,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmb
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from src.config import CHAT_MODEL, CHROMA_DIRECTORY, DATA_DIRECTORY, EMBEDDING_MODEL
+from src.rag_debug import RAGDebugTrace, build_rag_debug_trace
 
 
 @dataclass
@@ -31,7 +32,7 @@ class RAGSystem:
         progress_callback: Callable[[str], None] | None = None,
         token_callback: Callable[[str], None] | None = None,
         request_callback: Callable[[list[dict[str, str]]], None] | None = None,
-    ) -> tuple[str, dict[str, Any] | None]:
+    ) -> tuple[str, RAGDebugTrace | None]:
         """Retrieve relevant context and answer, optionally returning a debug trace."""
         if progress_callback:
             progress_callback(f"Embedding the question with {EMBEDDING_MODEL}...")
@@ -66,12 +67,14 @@ class RAGSystem:
         prompt_value = self.prompt.invoke(
             {"context": context, "question": question}
         )
-        prompt_messages = [
-            {"role": message.type, "content": message.content}
-            for message in prompt_value.to_messages()
-        ]
-        if debug and request_callback:
-            request_callback(prompt_messages)
+        prompt_messages: list[dict[str, str]] = []
+        if debug:
+            prompt_messages = [
+                {"role": message.type, "content": message.content}
+                for message in prompt_value.to_messages()
+            ]
+            if request_callback:
+                request_callback(prompt_messages)
 
         if progress_callback:
             progress_callback(
@@ -83,10 +86,11 @@ class RAGSystem:
         model_response = None
         output_parser = StrOutputParser()
         for chunk in self.llm.stream(prompt_value):
-            if model_response is None:
-                model_response = chunk
-            else:
-                model_response += chunk
+            if debug:
+                if model_response is None:
+                    model_response = chunk
+                else:
+                    model_response += chunk
             text = output_parser.invoke(chunk)
             if text:
                 if first_token_seconds is None:
@@ -100,61 +104,25 @@ class RAGSystem:
         response = "".join(response_parts)
         model_seconds = perf_counter() - model_started
 
-        if model_response is None:
+        if not response_parts:
             raise RuntimeError("Gemini returned no response chunks.")
         if not debug:
             return response, None
+        if model_response is None:
+            raise RuntimeError("Gemini returned no response chunks.")
 
-        response_metadata = model_response.response_metadata or {}
-        return response, {
-            "question": question,
-            "query_embedding": query_embedding,
-            "embedding_seconds": embedding_seconds,
-            "retrieval_seconds": retrieval_seconds,
-            "model_seconds": model_seconds,
-            "time_to_first_token_seconds": first_token_seconds,
-            "retrieved_documents": [
-                {
-                    "source": Path(document.metadata.get("source", "Unknown")).name,
-                    "page": document.metadata.get("page", 0) + 1,
-                    "score": score,
-                    "content": document.page_content,
-                }
-                for document, score in retrieved
-            ],
-            "model": CHAT_MODEL,
-            "temperature": 0.1,
-            "prompt_messages": prompt_messages,
-            "response": response,
-            "usage_metadata": model_response.usage_metadata,
-            "response_metadata": {
-                key: response_metadata[key]
-                for key in ("model_name", "finish_reason")
-                if key in response_metadata
-            },
-        }
-
-    def get_index_debug_samples(self, limit: int = 2) -> list[dict[str, Any]]:
-        """Return a small sample of vectors and source chunks stored in Chroma."""
-        stored = self.vectorstore.get(
-            limit=limit,
-            include=["embeddings", "documents", "metadatas"],
+        return response, build_rag_debug_trace(
+            question=question,
+            query_embedding=query_embedding,
+            embedding_seconds=embedding_seconds,
+            retrieval_seconds=retrieval_seconds,
+            model_seconds=model_seconds,
+            time_to_first_token_seconds=first_token_seconds,
+            retrieved=retrieved,
+            prompt_messages=prompt_messages,
+            response=response,
+            model_response=model_response,
         )
-        embeddings = stored.get("embeddings")
-        samples = []
-        for index, chunk_id in enumerate(stored["ids"]):
-            vector = embeddings[index] if embeddings is not None else []
-            metadata = (stored.get("metadatas") or [])[index] or {}
-            samples.append(
-                {
-                    "id": chunk_id,
-                    "source": Path(metadata.get("source", "Unknown")).name,
-                    "page": metadata.get("page", 0) + 1,
-                    "content": (stored.get("documents") or [])[index],
-                    "embedding": [float(value) for value in vector],
-                }
-            )
-        return samples
 
 
 def _format_docs(docs) -> str:
