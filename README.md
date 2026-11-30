@@ -1,6 +1,6 @@
 # 🏥 Taiwan International Student Healthcare & Admin Explainer (TKU M0008 Course Project)
 
-A RAG-based AI assistant designed to provide accurate, context-grounded information on healthcare, National Health Insurance (NHI), ARC, and administrative procedures for international students in Taiwan. Built with **Streamlit**, **LangChain**, **ChromaDB**, and **Google Gemini**, managed modernly using **`uv`**.
+A RAG-based AI assistant designed to provide accurate, context-grounded information on healthcare, National Health Insurance (NHI), ARC, and administrative procedures for international students in Taiwan. Built with **Streamlit**, **LangChain**, **Qdrant**, and **Google Gemini**, managed modernly using **`uv`**.
 
 ## 📂 Project Structure
 
@@ -15,10 +15,10 @@ tku-m0008-course-project/
 ├── .chroma_db/            # Local Chroma vector database (ignored by Git)
 ├── data/                  # Current PDF reference documents
 ├── src/
-│   ├── auth.py            # API key resolution
+│   ├── auth.py            # Gemini and Qdrant Cloud credential resolution
 │   ├── config.py          # Paths, model names, and app settings
 │   ├── rag.py             # Document indexing, retrieval, and Gemini RAG system
-│   ├── rag_debug.py       # RAG debug traces and Chroma vector diagnostics
+│   ├── rag_debug.py       # RAG debug traces and Qdrant vector diagnostics
 │   ├── ui.py              # Main Streamlit page and chat UI
 │   └── ui_debug.py        # Debug controls and diagnostic rendering
 ├── .gitattributes         # Enforces LF line endings for cross-platform Git sync
@@ -78,7 +78,7 @@ sudo apt install -y pkg-config python3-dev libdbus-1-dev libcairo2-dev libgirepo
 
 ## 🐍 3. Environment Setup (`uv` + Python 3.11)
 
-We use **`uv`** with **Python 3.11** across all operating systems to guarantee consistent dependency resolution and C-extension compatibility (ChromaDB, NumPy, etc.), avoiding compilation issues on bleeding-edge Python versions (e.g., Python 3.15).
+We use **`uv`** with **Python 3.11** across all operating systems to guarantee consistent dependency resolution and package compatibility, avoiding compilation issues on bleeding-edge Python versions (e.g., Python 3.15).
 
 ### Step A: Install `uv`
 
@@ -126,7 +126,7 @@ uv run python --version
 - **If setting up dependencies from scratch:**
 
   ```bash
-  uv add streamlit langchain langchain-google-genai langchain-chroma langchain-text-splitters chromadb pypdf pandas scikit-learn numpy
+  uv add streamlit langchain langchain-google-genai langchain-qdrant langchain-text-splitters pypdf pandas scikit-learn numpy
   ```
 
 ## 🔑 4. API Key Configuration (Local Development)
@@ -140,9 +140,10 @@ To run the application locally, provide your Google Gemini API key by setting up
 
    ```toml
    GOOGLE_API_KEY = "your_actual_gemini_api_key_here"
+   QDRANT_API_KEY = "your_qdrant_cloud_api_key"
    ```
 
-   *(⚠️ `.streamlit/secrets.toml` is excluded by `.gitignore` so your API key is never leaked to GitHub. You can also input it directly in the app sidebar at runtime if preferred).*
+   Create an API key in Qdrant Cloud for the cluster. The endpoint is already configured for your cluster. The file is excluded by `.gitignore`; never commit API keys. `GOOGLE_API_KEY` can also be entered in the sidebar, while the Qdrant API key must be configured in secrets or an environment variable.
 
 ## ▶️ 5. Running the Application
 
@@ -165,6 +166,29 @@ To run the application locally, provide your Google Gemini API key by setting up
      uv run streamlit run app.py --server.headless true
      ```
 
+
+### Qdrant Cloud and PDF indexing
+
+The app connects directly to your Qdrant Cloud cluster using `QDRANT_API_KEY`
+and the configured cluster endpoint. It continues to read PDFs from
+`data/files/`, split them into 1,000-character chunks with 200 characters of
+overlap, and create 3,072-dimensional embeddings with `gemini-embedding-001`.
+On first startup, the app creates the cloud collection
+`tku_admin_pdf_gemini_embedding_001_v1` and uploads the chunks and embeddings.
+Subsequent startups compare stable chunk IDs and only embed changed or missing
+PDFs; removed PDFs are deleted from that app-managed collection. Keep this
+collection dedicated to this app's PDF index.
+
+The initial indexing runs in the app's runtime (your computer for local runs,
+or the Streamlit Cloud instance when deployed), while embedding requests are
+sent to Gemini and vectors are stored in Qdrant Cloud. Indexing the same
+collection from multiple app instances at the same time is not coordinated, so
+run a single instance during initial indexing. JSONL crawling and a separate
+cloud indexing job are not part of this phase.
+
+For Streamlit Community Cloud, add `QDRANT_API_KEY` and `GOOGLE_API_KEY` in the
+app's **Advanced settings > Secrets**.
+
 ### Gemini chat model
 
 Choose a Gemini chat model from the sidebar. The default is `gemini-3.5-flash-lite`.
@@ -175,7 +199,7 @@ the PDFs.
 
 ### Debug mode
 
-Enable **Debug mode** in the sidebar to inspect the query embedding, Chroma retrieval
+Enable **Debug mode** in the sidebar to inspect the query embedding, Qdrant retrieval
 results and stored-vector samples, the prompt sent to Gemini, the model response,
 token usage (when supplied by the model), and per-step timings. During a request,
 the app reports embedding and retrieval progress, shows the Gemini prompt before
@@ -207,7 +231,7 @@ uv sync
 
 ## ☁️ 7. Deployment to Streamlit Community Cloud
 
-1. Push your repository to GitHub (ensure `app.py`, the `src/` package, `pyproject.toml`, `uv.lock`, `.python-version`, `.gitattributes`, `.gitignore`, and your `data/` folder are committed).
+1. Push your repository to GitHub (ensure `app.py`, the `src/` package, `pyproject.toml`, `uv.lock`, `.python-version`, `.gitattributes`, `.gitignore`, and the required files under `data/` are committed).
 2. Log in to [Streamlit Community Cloud](https://share.streamlit.io/).
 3. Click **New app**, select your GitHub repository, branch (`main`), and main file path (`app.py`).
 4. Under **Advanced settings > Secrets**, paste your production API key using the exact same TOML format shown in Section 4.

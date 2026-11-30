@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, TypedDict
 
-from langchain_chroma import Chroma
+from langchain_qdrant import QdrantVectorStore
 from langchain_core.documents import Document
 
 
@@ -27,7 +27,7 @@ class RAGDebugTrace(TypedDict):
     response_metadata: dict[str, Any]
 
 
-class ChromaVectorSample(TypedDict):
+class VectorStoreSample(TypedDict):
     id: str
     source: str
     page: int
@@ -80,24 +80,26 @@ def build_rag_debug_trace(
 
 
 def get_index_debug_samples(
-    vectorstore: Chroma, limit: int = 2
-) -> list[ChromaVectorSample]:
-    """Read a small sample of stored chunks and their vectors from Chroma."""
-    stored = vectorstore.get(
+    vectorstore: QdrantVectorStore, limit: int = 2
+) -> list[VectorStoreSample]:
+    """Read a small sample of stored chunks and vectors from Qdrant."""
+    points = vectorstore.client.scroll(
+        collection_name=vectorstore.collection_name,
         limit=limit,
-        include=["embeddings", "documents", "metadatas"],
-    )
-    embeddings = stored.get("embeddings")
+        with_payload=True,
+        with_vectors=True,
+    )[0]
     samples = []
-    for index, chunk_id in enumerate(stored["ids"]):
-        vector = embeddings[index] if embeddings is not None else []
-        metadata = (stored.get("metadatas") or [])[index] or {}
+    for point in points:
+        payload = point.payload or {}
+        metadata = payload.get("metadata") or {}
+        vector = point.vector or []
         samples.append(
             {
-                "id": chunk_id,
+                "id": str(point.id),
                 "source": Path(metadata.get("source", "Unknown")).name,
                 "page": metadata.get("page", 0) + 1,
-                "content": (stored.get("documents") or [])[index],
+                "content": payload.get("page_content", ""),
                 "embedding": [float(value) for value in vector],
             }
         )

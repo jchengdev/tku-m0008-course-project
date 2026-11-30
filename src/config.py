@@ -3,7 +3,11 @@ from pathlib import Path
 # Resolve project root (parent of src/)
 BASE_DIR = Path(__file__).resolve().parent.parent
 PDF_DIRECTORY = BASE_DIR / "data" / "files"
-CHROMA_DIRECTORY = BASE_DIR / ".chroma_db"
+QDRANT_URL = (
+    "https://fd3bcbe8-4444-406f-be6d-050db89a5e43.ap-northeast-2-0.aws.cloud.qdrant.io"
+)
+QDRANT_COLLECTION = "tku_admin_pdf_gemini_embedding_001_v1"
+EMBEDDING_DIMENSIONS = 3072
 
 PAGE_TITLE = "Taiwan International Student Healthcare & Admin Explainer"
 PAGE_ICON = "🏥"

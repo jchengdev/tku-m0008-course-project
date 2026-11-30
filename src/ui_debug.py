@@ -51,7 +51,7 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
             st.write("Vector dimensions:", len(trace["query_embedding"]))
             st.json(trace["query_embedding"])
 
-        with st.expander("Chroma retrieval results"):
+        with st.expander("Qdrant retrieval results"):
             for index, document in enumerate(trace["retrieved_documents"], start=1):
                 st.markdown(
                     f"**{index}. {document['source']} — page {document['page']} "
@@ -75,11 +75,11 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
 
 
 def render_index_vectors(rag_system: RAGSystem) -> None:
-    """Display a small sample of vectors currently stored in Chroma."""
-    with st.expander("Chroma stored-vector samples"):
+    """Display a small sample of vectors currently stored in Qdrant."""
+    with st.expander("Qdrant stored-vector samples"):
         samples = get_index_debug_samples(rag_system.vectorstore)
         if not samples:
-            st.info("Chroma does not currently contain any indexed chunks.")
+            st.info("Qdrant does not currently contain any indexed chunks.")
             return
 
         for index, sample in enumerate(samples, start=1):

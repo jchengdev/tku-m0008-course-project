@@ -73,6 +73,14 @@ def show_api_key_message() -> None:
     )
 
 
+def show_qdrant_cloud_config_message() -> None:
+    """Explain how to configure Qdrant Cloud before starting the app."""
+    st.error(
+        "Configure `QDRANT_API_KEY` in Streamlit secrets or an environment "
+        "variable to connect to the configured Qdrant Cloud cluster."
+    )
+
+
 def show_missing_pdfs_message() -> None:
     """Inform the user that no reference PDFs were found."""
     st.error(

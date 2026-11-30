@@ -1,23 +1,37 @@
+import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
+from uuid import NAMESPACE_URL, uuid5
 
 import streamlit as st
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+from langchain_qdrant import QdrantVectorStore
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    Distance,
+    FieldCondition,
+    Filter,
+    MatchValue,
+    PayloadSchemaType,
+    VectorParams,
+)
 
+from src.auth import QdrantCloudCredentials
 from src.config import (
     CHAT_MODELS,
-    CHROMA_DIRECTORY,
     DEFAULT_CHAT_MODEL,
+    EMBEDDING_DIMENSIONS,
     EMBEDDING_MODEL,
     PDF_DIRECTORY,
+    QDRANT_COLLECTION,
+    QDRANT_URL,
 )
 from src.rag_debug import RAGDebugTrace, build_rag_debug_trace
 
@@ -27,7 +41,7 @@ class RAGSystem:
     """Resources and operations for answering questions from the indexed documents."""
 
     embeddings: GoogleGenerativeAIEmbeddings
-    vectorstore: Chroma
+    vectorstore: QdrantVectorStore
     llm: ChatGoogleGenerativeAI
     prompt: ChatPromptTemplate
 
@@ -48,9 +62,9 @@ class RAGSystem:
         embedding_seconds = perf_counter() - embedding_started
 
         if progress_callback:
-            progress_callback("Searching Chroma for the 4 most relevant chunks...")
+            progress_callback("Searching Qdrant for the 4 most relevant chunks...")
         retrieval_started = perf_counter()
-        retrieved = self.vectorstore.similarity_search_by_vector_with_relevance_scores(
+        retrieved = self.vectorstore.similarity_search_with_score_by_vector(
             embedding=query_embedding,
             k=4,
         )
@@ -151,62 +165,186 @@ def _load_pdf_documents(pdf_path: Path) -> list[Document]:
     return [
         Document(
             page_content=page.extract_text() or "",
-            metadata={"source": str(pdf_path.resolve()), "page": page_number},
+            metadata={"source": pdf_path.name, "page": page_number},
         )
         for page_number, page in enumerate(reader.pages)
     ]
 
 
-@st.cache_resource(show_spinner="Indexing official PDF documents...")
-def _get_indexed_resources(
-    api_key_token: str,
-) -> tuple[
-    GoogleGenerativeAIEmbeddings | None,
-    Chroma | None,
-    list[str],
-]:
-    """Load PDFs and cache their embeddings and Chroma vector store."""
+def get_pdf_file_signature() -> tuple[tuple[str, int, int], ...]:
+    """Return file metadata used to invalidate cached PDF index resources."""
     PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    pdf_files = sorted(PDF_DIRECTORY.glob("*.pdf"))
+    return tuple(
+        (pdf.name, pdf.stat().st_size, pdf.stat().st_mtime_ns)
+        for pdf in sorted(PDF_DIRECTORY.glob("*.pdf"))
+    )
 
-    if not pdf_files:
-        return None, None, []
 
-    documents = []
-    for pdf_path in pdf_files:
-        documents.extend(_load_pdf_documents(pdf_path))
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as source_file:
+        for block in iter(lambda: source_file.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
+
+def _chunk_ids(source: str, file_hash: str, documents: list[Document]) -> list[str]:
+    chunk_numbers: dict[int, int] = {}
+    identifiers = []
+    for document in documents:
+        page = int(document.metadata["page"])
+        chunk_number = chunk_numbers.get(page, 0)
+        chunk_numbers[page] = chunk_number + 1
+        stable_key = f"{source}\0{file_hash}\0{page}\0{chunk_number}"
+        identifiers.append(str(uuid5(NAMESPACE_URL, stable_key)))
+    return identifiers
+
+
+def _scroll_source_points(
+    vectorstore: QdrantVectorStore,
+    *,
+    source: str | None = None,
+    with_vectors: bool = False,
+) -> list:
+    """Read point records from a source or collection using Qdrant pagination."""
+    scroll_filter = (
+        Filter(
+            must=[
+                FieldCondition(
+                    key="metadata.source",
+                    match=MatchValue(value=source),
+                )
+            ]
+        )
+        if source is not None
+        else None
+    )
+    points = []
+    offset = None
+    while True:
+        batch, offset = vectorstore.client.scroll(
+            collection_name=vectorstore.collection_name,
+            scroll_filter=scroll_filter,
+            limit=256,
+            with_payload=True,
+            with_vectors=with_vectors,
+            offset=offset,
+        )
+        points.extend(batch)
+        if offset is None:
+            return points
+
+
+def _sync_pdf_documents(
+    vectorstore: QdrantVectorStore, pdf_files: list[Path]
+) -> None:
+    """Incrementally upsert PDF chunks and remove stale PDF records."""
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=1000,
         chunk_overlap=200,
     )
-    splits = text_splitter.split_documents(documents)
+    active_sources = {pdf.name for pdf in pdf_files}
 
+    for pdf_path in pdf_files:
+        file_hash = _file_sha256(pdf_path)
+        documents = _load_pdf_documents(pdf_path)
+        for document in documents:
+            document.metadata["file_hash"] = file_hash
+        splits = text_splitter.split_documents(documents)
+        ids = _chunk_ids(pdf_path.name, file_hash, splits)
+
+        stored_ids = {
+            str(point.id)
+            for point in _scroll_source_points(vectorstore, source=pdf_path.name)
+        }
+
+        missing_indices = [
+            index for index, chunk_id in enumerate(ids) if chunk_id not in stored_ids
+        ]
+        for start in range(0, len(missing_indices), 100):
+            batch_indices = missing_indices[start : start + 100]
+            vectorstore.add_documents(
+                documents=[splits[index] for index in batch_indices],
+                ids=[ids[index] for index in batch_indices],
+            )
+
+        obsolete_ids = stored_ids - set(ids)
+        if obsolete_ids:
+            vectorstore.delete(ids=sorted(obsolete_ids))
+
+    if not pdf_files:
+        return
+
+    stored = _scroll_source_points(vectorstore)
+    stale_ids = [
+        str(point.id)
+        for point in stored
+        if (point.payload or {}).get("metadata", {}).get("source")
+        not in active_sources
+    ]
+    if stale_ids:
+        vectorstore.delete(ids=stale_ids)
+
+
+@st.cache_resource(show_spinner="Connecting to Qdrant Cloud and syncing PDFs...")
+def _get_indexed_resources(
+    api_key_token: str,
+    qdrant_credentials: QdrantCloudCredentials,
+    file_signature: tuple[tuple[str, int, int], ...],
+) -> tuple[GoogleGenerativeAIEmbeddings, QdrantVectorStore, list[str]]:
+    """Sync PDF chunks to Qdrant Cloud and cache the connected resources."""
+    PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
     embeddings = GoogleGenerativeAIEmbeddings(
         model=EMBEDDING_MODEL,
         google_api_key=api_key_token,
     )
-
-    vectorstore = Chroma.from_documents(
-        documents=splits,
+    client = QdrantClient(
+        url=QDRANT_URL,
+        api_key=qdrant_credentials.api_key,
+        prefer_grpc=False,
+    )
+    if not client.collection_exists(QDRANT_COLLECTION):
+        client.create_collection(
+            collection_name=QDRANT_COLLECTION,
+            vectors_config=VectorParams(
+                size=EMBEDDING_DIMENSIONS,
+                distance=Distance.COSINE,
+            ),
+        )
+    client.create_payload_index(
+        collection_name=QDRANT_COLLECTION,
+        field_name="metadata.source",
+        field_schema=PayloadSchemaType.KEYWORD,
+    )
+    vectorstore = QdrantVectorStore(
+        client=client,
+        collection_name=QDRANT_COLLECTION,
         embedding=embeddings,
-        persist_directory=str(CHROMA_DIRECTORY),
     )
 
-    return embeddings, vectorstore, [p.name for p in pdf_files]
+    pdf_files = [PDF_DIRECTORY / entry[0] for entry in file_signature]
+    _sync_pdf_documents(vectorstore, pdf_files)
+
+    return embeddings, vectorstore, sorted(pdf.name for pdf in pdf_files)
 
 
 @st.cache_resource
 def get_rag_system(
     api_key_token: str,
+    qdrant_credentials: QdrantCloudCredentials,
+    file_signature: tuple[tuple[str, int, int], ...],
     chat_model: str = DEFAULT_CHAT_MODEL,
 ) -> tuple[RAGSystem | None, list[str]]:
     """Build a model-specific RAG system over cached indexed documents."""
     if chat_model not in CHAT_MODELS:
         raise ValueError(f"Unsupported Gemini chat model: {chat_model}")
 
-    embeddings, vectorstore, indexed_files = _get_indexed_resources(api_key_token)
-    if embeddings is None or vectorstore is None:
+    embeddings, vectorstore, indexed_files = _get_indexed_resources(
+        api_key_token,
+        qdrant_credentials,
+        file_signature,
+    )
+    if not indexed_files:
         return None, []
 
     llm = ChatGoogleGenerativeAI(

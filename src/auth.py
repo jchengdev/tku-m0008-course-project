@@ -1,10 +1,15 @@
 import logging
 import os
+from typing import NamedTuple
 
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
 logger = logging.getLogger(__name__)
+
+
+class QdrantCloudCredentials(NamedTuple):
+    api_key: str
 
 
 def resolve_api_key() -> str:
@@ -37,3 +42,23 @@ def resolve_api_key() -> str:
         os.environ["GOOGLE_API_KEY"] = entered_key
 
     return entered_key
+
+
+def resolve_qdrant_cloud_credentials() -> QdrantCloudCredentials | None:
+    """Resolve the required Qdrant Cloud API key."""
+    try:
+        secrets = st.secrets
+    except StreamlitSecretNotFoundError:
+        logger.debug("No local Streamlit secrets found for Qdrant Cloud.")
+        secrets = {}
+    except (AttributeError, KeyError, TypeError) as exc:
+        logger.warning("Unexpected error reading Streamlit secrets: %s", exc)
+        secrets = {}
+
+    api_key = str(
+        secrets.get("QDRANT_API_KEY") or os.environ.get("QDRANT_API_KEY", "")
+    ).strip()
+    if not api_key:
+        return None
+
+    return QdrantCloudCredentials(api_key=api_key)
