@@ -126,7 +126,7 @@ uv run python --version
 - **If setting up dependencies from scratch:**
 
   ```bash
-  uv add streamlit langchain langchain-community langchain-google-genai langchain-chroma langchain-text-splitters chromadb pypdf pandas scikit-learn numpy
+  uv add streamlit langchain langchain-google-genai langchain-chroma langchain-text-splitters chromadb pypdf pandas scikit-learn numpy
   ```
 
 ## 🔑 4. API Key Configuration (Local Development)

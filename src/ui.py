@@ -1,6 +1,6 @@
 import streamlit as st
 
-from src.config import DATA_DIRECTORY, PAGE_ICON, PAGE_TITLE
+from src.config import PAGE_ICON, PAGE_TITLE, PDF_DIRECTORY
 from src.rag import RAGSystem
 from src.ui_debug import (
     render_debug_trace,
@@ -27,14 +27,15 @@ def show_document_inventory() -> None:
     """Display available PDF documents in the sidebar."""
     with st.sidebar:
         st.subheader("📂 Loaded Official Documents")
-        DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
-        available_pdfs = sorted(DATA_DIRECTORY.glob("*.pdf"))
+        PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
+        available_pdfs = sorted(PDF_DIRECTORY.glob("*.pdf"))
         if available_pdfs:
             for pdf in available_pdfs:
                 st.write(f"- `{pdf.name}`")
         else:
             st.warning(
-                f"No PDFs found in `{DATA_DIRECTORY.name}/`. Add official PDFs and rerun."
+                f"No PDFs found in `{PDF_DIRECTORY.relative_to(PDF_DIRECTORY.parent.parent)}/`. "
+                "Add PDFs there and rerun."
             )
 
 
@@ -49,8 +50,8 @@ def show_api_key_message() -> None:
 def show_missing_pdfs_message() -> None:
     """Inform the user that no reference PDFs were found."""
     st.error(
-        f"No PDF documents found in `{DATA_DIRECTORY}`. "
-        "Please place official PDF files inside the `data/` folder and refresh the page."
+        f"No PDF documents found in `{PDF_DIRECTORY}`. "
+        "Please place official PDF files inside `data/files/` and refresh the page."
     )
 
 

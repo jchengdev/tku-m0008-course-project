@@ -5,13 +5,14 @@ from time import perf_counter
 
 import streamlit as st
 from langchain_chroma import Chroma
-from langchain_community.document_loaders import PyPDFLoader
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pypdf import PdfReader
 
-from src.config import CHAT_MODEL, CHROMA_DIRECTORY, DATA_DIRECTORY, EMBEDDING_MODEL
+from src.config import CHAT_MODEL, CHROMA_DIRECTORY, EMBEDDING_MODEL, PDF_DIRECTORY
 from src.rag_debug import RAGDebugTrace, build_rag_debug_trace
 
 
@@ -137,19 +138,30 @@ def _format_docs(docs) -> str:
     return "\n\n---\n\n".join(formatted)
 
 
+def _load_pdf_documents(pdf_path: Path) -> list[Document]:
+    """Extract PDF pages as LangChain documents with source and page metadata."""
+    reader = PdfReader(pdf_path)
+    return [
+        Document(
+            page_content=page.extract_text() or "",
+            metadata={"source": str(pdf_path.resolve()), "page": page_number},
+        )
+        for page_number, page in enumerate(reader.pages)
+    ]
+
+
 @st.cache_resource(show_spinner="Indexing official PDF documents...")
 def get_rag_system(api_key_token: str) -> tuple[RAGSystem | None, list[str]]:
-    """Build and cache the RAG system from PDFs inside DATA_DIRECTORY."""
-    DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    pdf_files = sorted(DATA_DIRECTORY.glob("*.pdf"))
+    """Build and cache the RAG system from PDFs inside PDF_DIRECTORY."""
+    PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    pdf_files = sorted(PDF_DIRECTORY.glob("*.pdf"))
 
     if not pdf_files:
         return None, []
 
     documents = []
     for pdf_path in pdf_files:
-        loader = PyPDFLoader(str(pdf_path))
-        documents.extend(loader.load())
+        documents.extend(_load_pdf_documents(pdf_path))
 
     text_splitter = RecursiveCharacterTextSplitter(
         chunk_size=1000,

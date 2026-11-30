@@ -2,7 +2,7 @@ from pathlib import Path
 
 # Resolve project root (parent of src/)
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIRECTORY = BASE_DIR / "data"
+PDF_DIRECTORY = BASE_DIR / "data" / "files"
 CHROMA_DIRECTORY = BASE_DIR / ".chroma_db"
 
 PAGE_TITLE = "Taiwan International Student Healthcare & Admin Explainer"
