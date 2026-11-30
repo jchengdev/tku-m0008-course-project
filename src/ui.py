@@ -1,6 +1,12 @@
 import streamlit as st
 
-from src.config import PAGE_ICON, PAGE_TITLE, PDF_DIRECTORY
+from src.config import (
+    CHAT_MODELS,
+    DEFAULT_CHAT_MODEL,
+    PAGE_ICON,
+    PAGE_TITLE,
+    PDF_DIRECTORY,
+)
 from src.rag import RAGSystem
 from src.ui_debug import (
     render_debug_trace,
@@ -39,6 +45,26 @@ def show_document_inventory() -> None:
             )
 
 
+def show_model_selector(*, disabled: bool = False) -> str:
+    """Let the user select the Gemini chat model used for new responses."""
+    labels = {
+        "gemini-3.1-pro-preview": "Gemini 3.1 Pro (Preview)",
+        "gemini-3-flash-preview": "Gemini 3 Flash (Preview)",
+    }
+    with st.sidebar:
+        return st.selectbox(
+            "Gemini chat model",
+            options=CHAT_MODELS,
+            index=CHAT_MODELS.index(DEFAULT_CHAT_MODEL),
+            format_func=lambda model: labels.get(
+                model, model.replace("-", " ").title()
+            ),
+            key="chat_model",
+            disabled=disabled,
+            help="Choose the Gemini model used to generate answers. Availability and quotas depend on your API project.",
+        )
+
+
 def show_api_key_message() -> None:
     """Prompt the user to configure GOOGLE_API_KEY."""
     st.info(
@@ -55,7 +81,11 @@ def show_missing_pdfs_message() -> None:
     )
 
 
-def render_chat(rag_system: RAGSystem, debug_mode: bool = False) -> None:
+def render_chat(
+    rag_system: RAGSystem,
+    chat_model: str = DEFAULT_CHAT_MODEL,
+    debug_mode: bool = False,
+) -> None:
     """Render chat history and handle prompts using the RAG system."""
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -99,7 +129,7 @@ def render_chat(rag_system: RAGSystem, debug_mode: bool = False) -> None:
             response_placeholder.markdown("".join(streamed_parts))
 
         def show_gemini_request(messages: list[dict[str, str]]) -> None:
-            render_gemini_request(status, rag_system.llm.model, messages)
+            render_gemini_request(status, chat_model, messages)
 
         try:
             response, debug_trace = rag_system.answer_question(

@@ -4,8 +4,6 @@ from typing import Any, TypedDict
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
 
-from src.config import CHAT_MODEL
-
 
 class RetrievedChunk(TypedDict):
     source: str
@@ -48,6 +46,7 @@ def build_rag_debug_trace(
     retrieved: list[tuple[Document, float]],
     prompt_messages: list[dict[str, str]],
     response: str,
+    model: str,
     model_response: Any,
 ) -> RAGDebugTrace:
     """Build the diagnostic record for a completed RAG request."""
@@ -68,7 +67,7 @@ def build_rag_debug_trace(
             }
             for document, score in retrieved
         ],
-        "model": CHAT_MODEL,
+        "model": model,
         "prompt_messages": prompt_messages,
         "response": response,
         "usage_metadata": model_response.usage_metadata,

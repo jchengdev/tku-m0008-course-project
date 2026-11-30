@@ -12,7 +12,13 @@ from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmb
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
-from src.config import CHAT_MODEL, CHROMA_DIRECTORY, EMBEDDING_MODEL, PDF_DIRECTORY
+from src.config import (
+    CHAT_MODELS,
+    CHROMA_DIRECTORY,
+    DEFAULT_CHAT_MODEL,
+    EMBEDDING_MODEL,
+    PDF_DIRECTORY,
+)
 from src.rag_debug import RAGDebugTrace, build_rag_debug_trace
 
 
@@ -79,7 +85,7 @@ class RAGSystem:
 
         if progress_callback:
             progress_callback(
-                f"Sending the request to {CHAT_MODEL}; waiting for the first token..."
+                f"Sending the request to {self.llm.model}; waiting for the first token..."
             )
         model_started = perf_counter()
         first_token_seconds = None
@@ -122,6 +128,7 @@ class RAGSystem:
             retrieved=retrieved,
             prompt_messages=prompt_messages,
             response=response,
+            model=self.llm.model,
             model_response=model_response,
         )
 
@@ -151,13 +158,19 @@ def _load_pdf_documents(pdf_path: Path) -> list[Document]:
 
 
 @st.cache_resource(show_spinner="Indexing official PDF documents...")
-def get_rag_system(api_key_token: str) -> tuple[RAGSystem | None, list[str]]:
-    """Build and cache the RAG system from PDFs inside PDF_DIRECTORY."""
+def _get_indexed_resources(
+    api_key_token: str,
+) -> tuple[
+    GoogleGenerativeAIEmbeddings | None,
+    Chroma | None,
+    list[str],
+]:
+    """Load PDFs and cache their embeddings and Chroma vector store."""
     PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
     pdf_files = sorted(PDF_DIRECTORY.glob("*.pdf"))
 
     if not pdf_files:
-        return None, []
+        return None, None, []
 
     documents = []
     for pdf_path in pdf_files:
@@ -180,8 +193,24 @@ def get_rag_system(api_key_token: str) -> tuple[RAGSystem | None, list[str]]:
         persist_directory=str(CHROMA_DIRECTORY),
     )
 
+    return embeddings, vectorstore, [p.name for p in pdf_files]
+
+
+@st.cache_resource
+def get_rag_system(
+    api_key_token: str,
+    chat_model: str = DEFAULT_CHAT_MODEL,
+) -> tuple[RAGSystem | None, list[str]]:
+    """Build a model-specific RAG system over cached indexed documents."""
+    if chat_model not in CHAT_MODELS:
+        raise ValueError(f"Unsupported Gemini chat model: {chat_model}")
+
+    embeddings, vectorstore, indexed_files = _get_indexed_resources(api_key_token)
+    if embeddings is None or vectorstore is None:
+        return None, []
+
     llm = ChatGoogleGenerativeAI(
-        model=CHAT_MODEL,
+        model=chat_model,
         google_api_key=api_key_token,
     )
 
@@ -206,5 +235,5 @@ Answer:"""
             llm=llm,
             prompt=prompt,
         ),
-        [p.name for p in pdf_files],
+        indexed_files,
     )

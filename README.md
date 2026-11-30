@@ -165,6 +165,14 @@ To run the application locally, provide your Google Gemini API key by setting up
      uv run streamlit run app.py --server.headless true
      ```
 
+### Gemini chat model
+
+Choose a Gemini chat model from the sidebar. The default is `gemini-3.5-flash-lite`.
+The list includes the general text-generation models from Gemini 3 and Gemini 4;
+preview models are marked. Model availability and quotas depend on your Google AI
+project. Changing the chat model does not change the embedding model or re-index
+the PDFs.
+
 ### Debug mode
 
 Enable **Debug mode** in the sidebar to inspect the query embedding, Chroma retrieval
