@@ -63,7 +63,6 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
         st.write(
             {
                 "model": trace["model"],
-                "temperature": trace["temperature"],
                 "messages": trace["prompt_messages"],
             }
         )

@@ -182,7 +182,6 @@ def get_rag_system(api_key_token: str) -> tuple[RAGSystem | None, list[str]]:
 
     llm = ChatGoogleGenerativeAI(
         model=CHAT_MODEL,
-        temperature=0.1,
         google_api_key=api_key_token,
     )
 

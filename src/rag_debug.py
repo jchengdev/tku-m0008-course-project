@@ -23,7 +23,6 @@ class RAGDebugTrace(TypedDict):
     time_to_first_token_seconds: float | None
     retrieved_documents: list[RetrievedChunk]
     model: str
-    temperature: float
     prompt_messages: list[dict[str, str]]
     response: str
     usage_metadata: dict[str, Any] | None
@@ -70,7 +69,6 @@ def build_rag_debug_trace(
             for document, score in retrieved
         ],
         "model": CHAT_MODEL,
-        "temperature": 0.1,
         "prompt_messages": prompt_messages,
         "response": response,
         "usage_metadata": model_response.usage_metadata,
