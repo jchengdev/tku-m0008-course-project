@@ -235,6 +235,9 @@ counts before indexing, excludes unverified candidate records by default, and
 stores resume progress locally under `~/.cache/tku-m0008-ingestion/`. Clearing
 that checkpoint does not delete Qdrant vectors; use a new collection or
 explicitly manage the existing collection when you need a complete re-index.
+During indexing, the UI shows the current phase (model loading, Qdrant setup, or
+embedding/upload), record and chunk counts, elapsed time, and an estimated
+remaining time when a matching dry-run preview is available.
 
 BGE-M3 downloads several gigabytes of model weights the first time it runs.
 Start with a small pilot and a modest embedding batch size before indexing the

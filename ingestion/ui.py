@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import streamlit as st
 
 if __package__:
@@ -10,6 +12,7 @@ if __package__:
     )
     from .processor import (
         CHECKPOINT_PATH,
+        IngestionProgress,
         clear_checkpoint,
         ingest_corpus,
         preview_corpus,
@@ -17,6 +20,7 @@ if __package__:
 else:
     from processor import (
         CHECKPOINT_PATH,
+        IngestionProgress,
         clear_checkpoint,
         ingest_corpus,
         preview_corpus,
@@ -193,19 +197,51 @@ def main() -> None:
     progress = st.progress(0.0)
     status = st.empty()
     summary = saved_preview[2] if saved_preview and saved_preview[:2] == (source, config) else None
-    total_records = summary.records if summary else None
+    total_chunks = summary.chunks if summary else None
 
-    def update_progress(
-        lines: int,
-        indexed: int,
-        skipped: int,
-        chunks: int,
-    ) -> None:
-        if total_records:
-            progress.progress(min(lines / total_records, 1.0))
+    phase_labels = {
+        "loading_model": "Loading BGE-M3 model (first run may download several GB)",
+        "connecting_qdrant": "Connecting to Qdrant and checking the collection",
+        "embedding": "Embedding document chunks and uploading to Qdrant",
+        "completed": "Ingestion completed",
+    }
+
+    def format_duration(seconds: float) -> str:
+        return str(timedelta(seconds=max(0, int(seconds))))
+
+    def update_progress(update: IngestionProgress) -> None:
+        label = phase_labels.get(update.phase, "Ingestion running")
+        job_status.update(label=label, state="running", expanded=True)
+        if total_chunks:
+            fraction = min(update.chunks_completed / total_chunks, 1.0)
+            progress.progress(
+                fraction,
+                text=f"{update.chunks_completed:,} / {total_chunks:,} chunks processed",
+            )
+        elif update.phase in {"loading_model", "connecting_qdrant"}:
+            progress.progress(0.0, text=label)
+
+        remaining = "Estimating…"
+        if (
+            total_chunks
+            and update.chunks_embedded >= 100
+            and update.embedding_seconds >= 5
+        ):
+            chunks_per_second = update.chunks_embedded / update.embedding_seconds
+            remaining_chunks = max(total_chunks - update.chunks_completed, 0)
+            remaining = format_duration(remaining_chunks / chunks_per_second)
+        elif total_chunks and update.chunks_completed >= total_chunks:
+            remaining = "Almost done"
+
         status.write(
-            f"Read {lines:,} records · indexed {indexed:,} · skipped {skipped:,} · "
-            f"upserted {chunks:,} chunks"
+            f"**{label}**  \n"
+            f"Records read: {update.lines_read:,} · "
+            f"indexed: {update.indexed_records:,} · "
+            f"skipped: {update.skipped_records:,}  \n"
+            f"Chunks embedded: {update.chunks_embedded:,} · "
+            f"uploaded: {update.chunks_upserted:,}  \n"
+            f"Elapsed: {format_duration(update.elapsed_seconds)} · "
+            f"ETA: {remaining}"
         )
 
     with st.status("Connecting and starting ingestion…", expanded=True) as job_status:
@@ -215,7 +251,7 @@ def main() -> None:
             qdrant_url.strip(),
             progress_callback=update_progress,
         )
-        progress.progress(1.0)
+        progress.progress(1.0, text="Ingestion complete")
         job_status.update(label="Ingestion completed", state="complete", expanded=False)
     st.success(
         f"Indexed {stats['indexed_records']:,} records, skipped "

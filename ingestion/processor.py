@@ -1,8 +1,9 @@
 import hashlib
 import json
 import sqlite3
+import time
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,19 @@ class CorpusSummary:
     text_characters: int = 0
     chunks: int = 0
     sections: Counter[str] = field(default_factory=Counter)
+
+
+@dataclass(frozen=True)
+class IngestionProgress:
+    phase: str
+    lines_read: int
+    indexed_records: int
+    skipped_records: int
+    chunks_completed: int
+    chunks_embedded: int
+    chunks_upserted: int
+    elapsed_seconds: float
+    embedding_seconds: float
 
 
 def _is_gcs_source(source: str) -> bool:
@@ -245,7 +259,7 @@ def ingest_corpus(
     api_key: str,
     qdrant_url: str,
     *,
-    progress_callback: Any | None = None,
+    progress_callback: Callable[[IngestionProgress], None] | None = None,
     checkpoint_path: Path = CHECKPOINT_PATH,
     model: Any | None = None,
 ) -> dict[str, int]:
@@ -253,21 +267,55 @@ def ingest_corpus(
     if config.embedding_batch_size <= 0 or config.qdrant_batch_size <= 0:
         raise ValueError("Batch sizes must be greater than zero.")
     splitter = _make_splitter(config)
+    started_at = time.monotonic()
+    embedding_started_at: float | None = None
+    last_progress_at = 0.0
+    last_phase = ""
+    chunks_completed = 0
+    chunks_embedded = 0
+    stats = {"indexed_records": 0, "skipped_records": 0, "chunks_upserted": 0}
+    line_count = 0
+
+    def report_progress(phase: str, *, force: bool = False) -> None:
+        nonlocal last_progress_at, last_phase
+        if not progress_callback:
+            return
+        now = time.monotonic()
+        if not force and phase == last_phase and now - last_progress_at < 1:
+            return
+        progress_callback(
+            IngestionProgress(
+                phase=phase,
+                lines_read=line_count,
+                indexed_records=stats["indexed_records"],
+                skipped_records=stats["skipped_records"],
+                chunks_completed=chunks_completed,
+                chunks_embedded=chunks_embedded,
+                chunks_upserted=stats["chunks_upserted"],
+                elapsed_seconds=now - started_at,
+                embedding_seconds=(
+                    now - embedding_started_at if embedding_started_at else 0.0
+                ),
+            )
+        )
+        last_progress_at = now
+        last_phase = phase
+
     if model is None:
+        report_progress("loading_model", force=True)
         from FlagEmbedding import BGEM3FlagModel
 
         model = BGEM3FlagModel(MODEL_NAME, use_fp16=False)
+    report_progress("connecting_qdrant", force=True)
 
     client = _connect_qdrant(qdrant_url, api_key)
     _ensure_collection(client, config.collection_name)
     state_key = _state_key(config)
     processing_key = _processing_key(config)
     state = _open_checkpoint(checkpoint_path)
-    stats = {"indexed_records": 0, "skipped_records": 0, "chunks_upserted": 0}
     pending_points: list[PointStruct] = []
     pending_by_record: Counter[str] = Counter()
     pending_records: dict[str, tuple[str, int, int, int]] = {}
-    line_count = 0
 
     def flush() -> None:
         if not pending_points:
@@ -384,6 +432,8 @@ def ingest_corpus(
                     and stored[2] == processing_key
                 ):
                     stats["skipped_records"] += 1
+                    chunks_completed += int(stored[1])
+                    report_progress("embedding")
                     continue
 
                 chunks = splitter.split_text(text)
@@ -399,6 +449,8 @@ def ingest_corpus(
                 )
                 for start in range(0, len(chunks), config.embedding_batch_size):
                     chunk_batch = chunks[start : start + config.embedding_batch_size]
+                    if embedding_started_at is None:
+                        embedding_started_at = time.monotonic()
                     encoded = model.encode(
                         chunk_batch,
                         batch_size=config.embedding_batch_size,
@@ -407,6 +459,8 @@ def ingest_corpus(
                         return_sparse=False,
                         return_colbert_vecs=False,
                     )["dense_vecs"]
+                    chunks_embedded += len(chunk_batch)
+                    chunks_completed += len(chunk_batch)
                     for local_index, (chunk, vector) in enumerate(
                         zip(chunk_batch, encoded, strict=True), start=start
                     ):
@@ -427,32 +481,15 @@ def ingest_corpus(
                         pending_by_record[record_id] += 1
                         if len(pending_points) >= config.qdrant_batch_size:
                             flush()
-                    if progress_callback:
-                        progress_callback(
-                            line_count,
-                            stats["indexed_records"],
-                            stats["skipped_records"],
-                            stats["chunks_upserted"],
-                        )
+                    report_progress("embedding")
                 stats["indexed_records"] += 1
 
-                if progress_callback and stats["indexed_records"] % 25 == 0:
-                    progress_callback(
-                        line_count,
-                        stats["indexed_records"],
-                        stats["skipped_records"],
-                        stats["chunks_upserted"],
-                    )
+                if stats["indexed_records"] % 25 == 0:
+                    report_progress("embedding")
         flush()
     finally:
         state.close()
         client.close()
 
-    if progress_callback:
-        progress_callback(
-            line_count,
-            stats["indexed_records"],
-            stats["skipped_records"],
-            stats["chunks_upserted"],
-        )
+    report_progress("completed", force=True)
     return stats

@@ -1,9 +1,11 @@
 import json
+import sys
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, patch
 
 from qdrant_client import QdrantClient
 
@@ -82,6 +84,61 @@ class ProcessorTests(unittest.TestCase):
         self.assertEqual(second["indexed_records"], 0)
         self.assertEqual(second["skipped_records"], 1)
         self.assertEqual(second["chunks_upserted"], 0)
+
+    def test_ingestion_reports_phases_and_chunk_progress(self):
+        self.write_records(
+            [{"id": "official-1", "text": "Short document.", "section": "gov"}]
+        )
+        updates = []
+        with patch.object(
+            processor, "_connect_qdrant", side_effect=self.connect_qdrant
+        ):
+            processor.ingest_corpus(
+                self.config,
+                "test-key",
+                "http://localhost",
+                checkpoint_path=self.checkpoint,
+                model=FakeEmbeddingModel(),
+                progress_callback=updates.append,
+            )
+
+        self.assertEqual(
+            [update.phase for update in updates],
+            ["connecting_qdrant", "embedding", "completed"],
+        )
+        self.assertEqual(updates[-1].chunks_completed, 1)
+        self.assertEqual(updates[-1].chunks_embedded, 1)
+        self.assertEqual(updates[-1].chunks_upserted, 1)
+
+    def test_ingestion_reports_model_loading_before_connecting(self):
+        self.write_records(
+            [{"id": "official-1", "text": "Short document.", "section": "gov"}]
+        )
+        updates = []
+        embedding_module = ModuleType("FlagEmbedding")
+        embedding_module.BGEM3FlagModel = Mock(return_value=FakeEmbeddingModel())
+        with (
+            patch.dict(sys.modules, {"FlagEmbedding": embedding_module}),
+            patch.object(
+                processor, "_connect_qdrant", side_effect=self.connect_qdrant
+            ),
+        ):
+            processor.ingest_corpus(
+                self.config,
+                "test-key",
+                "http://localhost",
+                checkpoint_path=self.checkpoint,
+                progress_callback=updates.append,
+            )
+
+        self.assertEqual(
+            [update.phase for update in updates],
+            ["loading_model", "connecting_qdrant", "embedding", "completed"],
+        )
+        embedding_module.BGEM3FlagModel.assert_called_once_with(
+            processor.MODEL_NAME,
+            use_fp16=False,
+        )
 
     def test_shorter_changed_record_removes_trailing_chunks(self):
         record = {"id": "official-1", "text": "word " * 60, "section": "gov"}
