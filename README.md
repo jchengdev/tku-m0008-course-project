@@ -12,8 +12,22 @@ tku-m0008-course-project/
 ├── .streamlit/
 │   └── secrets.toml       # Local API key storage (ignored by Git — never commit!)
 ├── .venv/                 # Isolated Python environment (ignored by Git)
-├── .chroma_db/            # Local Chroma vector database (ignored by Git)
-├── data/                  # Current PDF reference documents
+├── data/
+│   ├── files/             # PDF reference documents currently indexed by the app
+│   ├── crawled/
+│   │   └── scraped.jsonl  # Crawled records for the separate ingestor
+│   └── sources/
+│       └── main.json      # Configured source URLs and host rules
+├── ingestion/
+│   ├── app.py             # Ingestion app entry point
+│   ├── auth.py            # Qdrant API key resolution
+│   ├── config.py          # Ingestion UI defaults and config construction
+│   ├── processor.py       # JSONL preview, embedding, and Qdrant upserts
+│   ├── ui.py              # Streamlit interface and event handling
+│   ├── pyproject.toml     # Isolated dependencies for the ingestor
+│   ├── tests/
+│   │   └── test_processor.py
+│   └── uv.lock            # Pinned ingestor dependencies
 ├── src/
 │   ├── auth.py            # Gemini and Qdrant Cloud credential resolution
 │   ├── config.py          # Paths, model names, and app settings
@@ -148,9 +162,9 @@ To run the application locally, provide your Google Gemini API key by setting up
 ## ▶️ 5. Running the Application
 
 1. **Confirm Reference Documents:**
-   Ensure the `data/` folder exists and contains your curated official English PDF guides (e.g., Taiwan NHI guides, ARC handbooks) before running the app:
-   - **Linux / WSL / macOS:** `mkdir -p data`
-   - **Windows (PowerShell):** `New-Item -ItemType Directory -Force -Path data`
+   Ensure `data/files/` contains your curated official PDF guides (e.g., Taiwan NHI guides, ARC handbooks) before running the app:
+   - **Linux / WSL / macOS:** `mkdir -p data/files`
+   - **Windows (PowerShell):** `New-Item -ItemType Directory -Force -Path data/files`
 
 2. **Start the Streamlit Server:**
    Because `uv run` automatically routes execution through `.venv`, you do not need platform-specific activation scripts (`source .venv/bin/activate` vs. `.venv\Scripts\activate`):
@@ -188,6 +202,45 @@ cloud indexing job are not part of this phase.
 
 For Streamlit Community Cloud, add `QDRANT_API_KEY` and `GOOGLE_API_KEY` in the
 app's **Advanced settings > Secrets**.
+
+### Separate BGE-M3 ingestion tool
+
+The `ingestion/` project is a local-only Streamlit utility for indexing the
+crawled JSONL into a separate Qdrant collection. It has its own dependencies so
+the current PDF/Gemini app is unaffected. The default collection is
+`tku_admin_scraped_bge_m3_v1`; do not point it at the Gemini PDF collection.
+The RAG app still queries Gemini vectors and cannot retrieve this BGE-M3
+collection until its query-embedding path is deliberately updated.
+
+From the repository root, install the isolated environment and start the tool:
+
+```bash
+uv sync --project ingestion
+uv run --project ingestion streamlit run ingestion/app.py
+```
+
+The UI defaults to `data/crawled/scraped.jsonl`. To use a GCS object directly,
+select **GCS object** and authenticate locally with Google Application Default
+Credentials:
+
+```bash
+gcloud auth application-default login
+```
+
+Your Google account must have read access to the bucket. Alternatively, download
+the object first with `gcloud storage cp gs://BUCKET/OBJECT ./scraped.jsonl` and
+select the local file. Set `QDRANT_API_KEY` in the repository's
+`.streamlit/secrets.toml` or the environment. The tool previews record and chunk
+counts before indexing, excludes unverified candidate records by default, and
+stores resume progress locally under `~/.cache/tku-m0008-ingestion/`. Clearing
+that checkpoint does not delete Qdrant vectors; use a new collection or
+explicitly manage the existing collection when you need a complete re-index.
+
+BGE-M3 downloads several gigabytes of model weights the first time it runs.
+Start with a small pilot and a modest embedding batch size before indexing the
+full corpus. The ingestion tool upserts changed records and removes obsolete
+chunks for a record when its text or chunk settings change; it does not yet
+remove records that have disappeared entirely from the source JSONL.
 
 ### Gemini chat model
 
