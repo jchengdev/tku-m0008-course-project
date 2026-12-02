@@ -6,29 +6,6 @@ from src.rag import RAGSystem
 from src.rag_debug import RAGDebugTrace, get_index_debug_samples
 
 
-def show_debug_toggle(*, disabled: bool = False) -> bool:
-    """Show the opt-in debug toggle and explain what it reveals."""
-    with st.sidebar:
-        debug_mode = st.toggle(
-            "Debug mode",
-            value=False,
-            key="debug_mode",
-            disabled=disabled,
-            help="Show embedding vectors, retrieved chunks, model prompts, responses, and timings.",
-        )
-        if debug_mode:
-            st.warning(
-                "Debug details include your question, retrieved document text, and model prompt. "
-                "Do not enable this on a shared or public deployment."
-            )
-        if disabled:
-            st.caption(
-                "Debug mode is locked while retrieval resources or a response "
-                "are being processed."
-            )
-    return debug_mode
-
-
 def render_debug_trace(trace: RAGDebugTrace) -> None:
     """Display diagnostic details for one RAG request."""
     with st.expander("🔍 Debug details"):

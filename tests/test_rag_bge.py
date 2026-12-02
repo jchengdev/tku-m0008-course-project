@@ -15,13 +15,13 @@ from src.config import (
     EMBEDDING_MODEL,
     QDRANT_COLLECTION,
 )
-from src.rag import (
+from src.rag import _format_docs
+from src.retrieval.bge import (
     LocalBGEM3Embeddings,
     RemoteBGEM3Embeddings,
-    _format_docs,
-    _get_indexed_resources,
     list_bge_collections,
 )
+from src.retrieval.gemini_pdf import get_gemini_pdf_resources
 
 
 class FakeBGEM3Model:
@@ -87,18 +87,22 @@ class GeminiPDFEmbeddingTests(unittest.TestCase):
         credentials = SimpleNamespace(api_key="test-key")
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            patch("src.rag.PDF_DIRECTORY", Path(temp_dir)),
-            patch("src.rag.GoogleGenerativeAIEmbeddings") as embeddings_factory,
-            patch("src.rag.QdrantClient") as qdrant_factory,
-            patch("src.rag.QdrantVectorStore") as vectorstore_factory,
-            patch("src.rag._sync_pdf_documents"),
+            patch("src.retrieval.gemini_pdf.PDF_DIRECTORY", Path(temp_dir)),
+            patch(
+                "src.retrieval.gemini_pdf.GoogleGenerativeAIEmbeddings"
+            ) as embeddings_factory,
+            patch("src.retrieval.gemini_pdf.QdrantClient") as qdrant_factory,
+            patch(
+                "src.retrieval.gemini_pdf.QdrantVectorStore"
+            ) as vectorstore_factory,
+            patch("src.retrieval.gemini_pdf._sync_pdf_documents"),
         ):
             qdrant_factory.return_value.collection_exists.return_value = True
             embeddings = embeddings_factory.return_value
             vectorstore = vectorstore_factory.return_value
 
             actual_embeddings, actual_vectorstore, indexed_files = (
-                _get_indexed_resources.__wrapped__("api-key", credentials, ())
+                get_gemini_pdf_resources.__wrapped__("api-key", credentials, ())
             )
 
         embeddings_factory.assert_called_once_with(
@@ -139,7 +143,7 @@ class RemoteBGEM3EmbeddingsTests(unittest.TestCase):
             "test-token",
         )
 
-        with patch("src.rag.urlopen", return_value=response) as urlopen_mock:
+        with patch("src.retrieval.bge.urlopen", return_value=response) as urlopen_mock:
             result = embeddings.embed_query("question")
 
         self.assertEqual(result, vector)
@@ -157,7 +161,7 @@ class RemoteBGEM3EmbeddingsTests(unittest.TestCase):
         )
 
         with (
-            patch("src.rag.urlopen", return_value=response),
+            patch("src.retrieval.bge.urlopen", return_value=response),
             self.assertRaisesRegex(RuntimeError, "1024 dimensions"),
         ):
             embeddings.embed_query("question")
@@ -177,7 +181,7 @@ class RemoteBGEM3EmbeddingsTests(unittest.TestCase):
             "test-token",
         )
 
-        with patch("src.rag.urlopen", side_effect=responses) as urlopen_mock:
+        with patch("src.retrieval.bge.urlopen", side_effect=responses) as urlopen_mock:
             result = embeddings.embed_documents([f"text-{i}" for i in range(9)])
 
         self.assertEqual(len(result), 9)
@@ -239,7 +243,7 @@ class BGECollectionListingTests(unittest.TestCase):
             )
         )
 
-        with patch("src.rag.QdrantClient", return_value=client):
+        with patch("src.retrieval.bge.QdrantClient", return_value=client):
             collections = list_bge_collections(
                 SimpleNamespace(api_key="test-key")
             )

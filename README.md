@@ -31,14 +31,19 @@ tku-m0008-course-project/
 ├── src/
 │   ├── auth.py            # Gemini and Qdrant Cloud credential resolution
 │   ├── config.py          # Paths, model names, and app settings
-│   ├── rag.py             # Document indexing, retrieval, and Gemini RAG system
+│   ├── rag.py             # Shared answer-generation and citation behavior
 │   ├── rag_debug.py       # RAG debug traces and Qdrant vector diagnostics
-│   ├── ui.py              # Main Streamlit page and chat UI
-│   └── ui_debug.py        # Debug controls and diagnostic rendering
+│   ├── retrieval/
+│   │   ├── bge.py         # BGE-M3 embeddings and Qdrant collection resources
+│   │   ├── factory.py     # Selects an index provider and builds the shared RAG
+│   │   └── gemini_pdf.py  # Gemini embeddings and PDF/Qdrant indexing
+│   ├── sidebar.py         # Sidebar controls and selected app settings
+│   ├── ui.py              # Main page, chat UI, and user-facing messages
+│   └── ui_debug.py        # Diagnostic trace and vector rendering
 ├── .gitattributes         # Enforces LF line endings for cross-platform Git sync
 ├── .gitignore             # Excludes local environments, secrets, vector DB, and OS files
 ├── .python-version        # Pins Python 3.11 across machines
-├── app.py                 # Streamlit entry point; coordinates auth, RAG, and UI
+├── app.py                 # Streamlit entry point and retrieval/chat orchestration
 ├── pyproject.toml         # Project metadata and dependencies
 ├── README.md              # Project setup and usage guide
 └── uv.lock                # Pinned dependency lockfile

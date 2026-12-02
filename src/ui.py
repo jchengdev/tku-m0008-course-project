@@ -1,20 +1,14 @@
 import streamlit as st
 
-from src.auth import BGEEmbeddingConfig
 from src.config import (
     BGE_COLLECTION,
-    CHAT_MODELS,
     DEFAULT_CHAT_MODEL,
     PAGE_ICON,
     PAGE_TITLE,
     PDF_DIRECTORY,
 )
 from src.rag import RAGSystem
-from src.ui_debug import (
-    render_debug_trace,
-    render_gemini_request,
-    render_index_vectors,
-)
+from src.ui_debug import render_debug_trace, render_gemini_request, render_index_vectors
 
 
 def show_page_header() -> None:
@@ -29,104 +23,6 @@ def show_page_header() -> None:
         "Ask questions about **National Health Insurance (NHI)**, **ARC**, **health checkups**, "
         "and **administrative procedures** in Taiwan—grounded in indexed official sources."
     )
-
-
-def show_retrieval_source_selector(*, disabled: bool = False) -> str:
-    """Choose between the PDF/Gemini and crawled/BGE-M3 indexes."""
-    with st.sidebar:
-        return st.selectbox(
-            "Retrieval index",
-            options=("pdf", "bge"),
-            format_func=lambda source: (
-                "Local PDFs · Gemini embeddings"
-                if source == "pdf"
-                else "Crawled records · BGE-M3 (local)"
-            ),
-            key="retrieval_source",
-            disabled=disabled,
-            help=(
-                "Choose which indexed collection and embedding model to use "
-                "for retrieval."
-            ),
-        )
-
-
-def show_bge_collection_selector(
-    collections: list[str],
-    *,
-    disabled: bool = False,
-) -> str:
-    """Select a BGE-compatible Qdrant collection, defaulting to the ingestor's."""
-    if not collections:
-        raise ValueError("At least one BGE-compatible collection is required.")
-
-    if st.session_state.get("bge_collection") not in collections:
-        st.session_state.bge_collection = (
-            BGE_COLLECTION if BGE_COLLECTION in collections else collections[0]
-        )
-
-    with st.sidebar:
-        return st.selectbox(
-            "Collection",
-            options=collections,
-            index=collections.index(st.session_state.bge_collection),
-            key="bge_collection",
-            disabled=disabled,
-            help=(
-                "Only collections with a 1,024-dimensional cosine vector are "
-                "listed. The selected collection must have been embedded with "
-                "the same BGE-M3 model and settings."
-            ),
-        )
-
-
-def show_document_inventory(
-    retrieval_source: str,
-    bge_embedding_config: BGEEmbeddingConfig | None = None,
-    bge_collection: str = BGE_COLLECTION,
-) -> None:
-    """Display information about the selected retrieval index."""
-    with st.sidebar:
-        if retrieval_source == "bge":
-            st.subheader("🌐 Crawled document index")
-            st.caption(f"Qdrant collection: `{bge_collection}`")
-            if bge_embedding_config:
-                st.caption(
-                    f"BGE-M3 embeddings: `{bge_embedding_config.backend}` backend"
-                )
-            return
-
-        st.subheader("📂 Loaded Official Documents")
-        PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
-        available_pdfs = sorted(PDF_DIRECTORY.glob("*.pdf"))
-        if available_pdfs:
-            for pdf in available_pdfs:
-                st.write(f"- `{pdf.name}`")
-        else:
-            st.warning(
-                f"No PDFs found in `{PDF_DIRECTORY.relative_to(PDF_DIRECTORY.parent.parent)}/`. "
-                "Add PDFs there and rerun."
-            )
-
-
-def show_model_selector(*, disabled: bool = False) -> str:
-    """Let the user select the Gemini chat model used for new responses."""
-    labels = {
-        "gemini-3.1-pro-preview": "Gemini 3.1 Pro (Preview)",
-        "gemini-3-flash-preview": "Gemini 3 Flash (Preview)",
-    }
-    with st.sidebar:
-        return st.selectbox(
-            "Gemini chat model",
-            options=CHAT_MODELS,
-            index=CHAT_MODELS.index(DEFAULT_CHAT_MODEL),
-            format_func=lambda model: labels.get(
-                model, model.replace("-", " ").title()
-            ),
-            key="chat_model",
-            disabled=disabled,
-            help="Choose the Gemini model used to generate answers. Availability and quotas depend on your API project.",
-        )
 
 
 def show_api_key_message() -> None:
