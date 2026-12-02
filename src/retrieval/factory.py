@@ -6,11 +6,11 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 from src.auth import BGEEmbeddingConfig, QdrantCloudCredentials
 from src.config import (
-    BGE_COLLECTION,
     BGE_EMBEDDING_MODEL,
     CHAT_MODELS,
     DEFAULT_CHAT_MODEL,
     EMBEDDING_MODEL,
+    QDRANT_COLLECTION,
 )
 from src.rag import RAGSystem
 from src.retrieval.bge import get_bge_resources
@@ -35,7 +35,7 @@ def get_rag_system(
     chat_model: str = DEFAULT_CHAT_MODEL,
     retrieval_source: str = "pdf",
     bge_embedding_config: BGEEmbeddingConfig | None = None,
-    bge_collection: str = BGE_COLLECTION,
+    collection_name: str = QDRANT_COLLECTION,
     _progress_callback: Callable[[str], None] | None = None,
 ) -> tuple[RAGSystem | None, list[str]]:
     """Initialize the chosen embedding/index provider and shared chat model."""
@@ -46,6 +46,7 @@ def get_rag_system(
         embeddings, vectorstore, indexed_files = get_gemini_pdf_resources(
             api_key_token,
             qdrant_credentials,
+            collection_name,
             file_signature,
         )
         embedding_model_name = EMBEDDING_MODEL
@@ -57,14 +58,14 @@ def get_rag_system(
         if _progress_callback:
             _progress_callback(
                 f"Preparing BGE-M3 embeddings and connecting to Qdrant "
-                f"collection `{bge_collection}`..."
+                f"collection `{collection_name}`..."
             )
         embeddings, vectorstore = get_bge_resources(
             qdrant_credentials,
             bge_embedding_config,
-            bge_collection,
+            collection_name,
         )
-        indexed_files = [bge_collection]
+        indexed_files = [collection_name]
         embedding_model_name = BGE_EMBEDDING_MODEL
     else:
         raise ValueError(f"Unsupported retrieval source: {retrieval_source}")

@@ -12,6 +12,7 @@ from src.auth import resolve_bge_embedding_config
 from src.config import (
     BGE_COLLECTION,
     BGE_EMBEDDING_DIMENSIONS,
+    EMBEDDING_DIMENSIONS,
     EMBEDDING_MODEL,
     QDRANT_COLLECTION,
 )
@@ -21,6 +22,7 @@ from src.retrieval.bge import (
     RemoteBGEM3Embeddings,
     list_bge_collections,
 )
+from src.retrieval.collections import list_compatible_collections
 from src.retrieval.gemini_pdf import get_gemini_pdf_resources
 
 
@@ -85,6 +87,8 @@ class RetrievedDocumentFormattingTests(unittest.TestCase):
 class GeminiPDFEmbeddingTests(unittest.TestCase):
     def test_pdf_index_uses_gemini_embedding_model_with_qdrant_storage(self):
         credentials = SimpleNamespace(api_key="test-key")
+        selected_collection = "another-gemini-collection"
+        sync_mock = unittest.mock.Mock()
         with (
             tempfile.TemporaryDirectory() as temp_dir,
             patch("src.retrieval.gemini_pdf.PDF_DIRECTORY", Path(temp_dir)),
@@ -95,14 +99,22 @@ class GeminiPDFEmbeddingTests(unittest.TestCase):
             patch(
                 "src.retrieval.gemini_pdf.QdrantVectorStore"
             ) as vectorstore_factory,
-            patch("src.retrieval.gemini_pdf._sync_pdf_documents"),
+            patch(
+                "src.retrieval.gemini_pdf._sync_pdf_documents",
+                sync_mock,
+            ),
         ):
-            qdrant_factory.return_value.collection_exists.return_value = True
+            qdrant_factory.return_value.collection_exists.return_value = False
             embeddings = embeddings_factory.return_value
             vectorstore = vectorstore_factory.return_value
 
             actual_embeddings, actual_vectorstore, indexed_files = (
-                get_gemini_pdf_resources.__wrapped__("api-key", credentials, ())
+                get_gemini_pdf_resources.__wrapped__(
+                    "api-key",
+                    credentials,
+                    selected_collection,
+                    (),
+                )
             )
 
         embeddings_factory.assert_called_once_with(
@@ -111,8 +123,20 @@ class GeminiPDFEmbeddingTests(unittest.TestCase):
         )
         vectorstore_factory.assert_called_once_with(
             client=qdrant_factory.return_value,
-            collection_name=QDRANT_COLLECTION,
+            collection_name=selected_collection,
             embedding=embeddings,
+        )
+        qdrant_factory.return_value.create_collection.assert_called_once_with(
+            collection_name=selected_collection,
+            vectors_config=VectorParams(
+                size=EMBEDDING_DIMENSIONS,
+                distance=Distance.COSINE,
+            ),
+        )
+        sync_mock.assert_called_once_with(
+            vectorstore,
+            [],
+            cleanup_stale_documents=False,
         )
         self.assertIs(actual_embeddings, embeddings)
         self.assertIs(actual_vectorstore, vectorstore)
@@ -243,13 +267,86 @@ class BGECollectionListingTests(unittest.TestCase):
             )
         )
 
-        with patch("src.retrieval.bge.QdrantClient", return_value=client):
+        with patch("src.retrieval.collections.QdrantClient", return_value=client):
             collections = list_bge_collections(
                 SimpleNamespace(api_key="test-key")
             )
 
         self.assertEqual(collections, [BGE_COLLECTION, "other-bge"])
         client.close.assert_called_once()
+
+    def test_lists_gemini_compatible_collections_with_default_first(self):
+        names = ["other-gemini", QDRANT_COLLECTION, "bge-index"]
+        vector_configs = {
+            "other-gemini": VectorParams(
+                size=EMBEDDING_DIMENSIONS,
+                distance=Distance.COSINE,
+            ),
+            QDRANT_COLLECTION: VectorParams(
+                size=EMBEDDING_DIMENSIONS,
+                distance=Distance.COSINE,
+            ),
+            "bge-index": VectorParams(
+                size=BGE_EMBEDDING_DIMENSIONS,
+                distance=Distance.COSINE,
+            ),
+        }
+        client = unittest.mock.Mock()
+        client.get_collections.return_value.collections = [
+            SimpleNamespace(name=name) for name in names
+        ]
+        client.get_collection.side_effect = lambda name: SimpleNamespace(
+            config=SimpleNamespace(
+                params=SimpleNamespace(vectors=vector_configs[name])
+            )
+        )
+
+        with patch("src.retrieval.collections.QdrantClient", return_value=client):
+            collections = list_compatible_collections(
+                SimpleNamespace(api_key="test-key"),
+                EMBEDDING_DIMENSIONS,
+                default_collection=QDRANT_COLLECTION,
+            )
+
+        self.assertEqual(collections, [QDRANT_COLLECTION, "other-gemini"])
+        client.close.assert_called_once()
+
+    def test_includes_missing_default_but_not_incompatible_existing_default(self):
+        client = unittest.mock.Mock()
+        client.get_collections.return_value.collections = []
+
+        with patch("src.retrieval.collections.QdrantClient", return_value=client):
+            collections = list_compatible_collections(
+                SimpleNamespace(api_key="test-key"),
+                EMBEDDING_DIMENSIONS,
+                default_collection=QDRANT_COLLECTION,
+                include_missing_default=True,
+            )
+
+        self.assertEqual(collections, [QDRANT_COLLECTION])
+
+        client.get_collections.return_value.collections = [
+            SimpleNamespace(name=QDRANT_COLLECTION)
+        ]
+        client.get_collection.return_value = SimpleNamespace(
+            config=SimpleNamespace(
+                params=SimpleNamespace(
+                    vectors=VectorParams(
+                        size=BGE_EMBEDDING_DIMENSIONS,
+                        distance=Distance.COSINE,
+                    )
+                )
+            )
+        )
+        with patch("src.retrieval.collections.QdrantClient", return_value=client):
+            collections = list_compatible_collections(
+                SimpleNamespace(api_key="test-key"),
+                EMBEDDING_DIMENSIONS,
+                default_collection=QDRANT_COLLECTION,
+                include_missing_default=True,
+            )
+
+        self.assertEqual(collections, [])
 
 
 if __name__ == "__main__":

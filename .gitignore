@@ -44,6 +44,9 @@ htmlcov/
 chroma_db/
 *.sqlite3
 
+# Local PDF source files used for testing (keep documents out of Git)
+/data/files/
+
 # IDEs & Editors
 .vscode/
 .idea/

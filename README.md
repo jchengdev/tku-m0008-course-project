@@ -13,7 +13,7 @@ tku-m0008-course-project/
 │   └── secrets.toml       # Local API key storage (ignored by Git — never commit!)
 ├── .venv/                 # Isolated Python environment (ignored by Git)
 ├── data/
-│   ├── files/             # PDF reference documents currently indexed by the app
+│   ├── files/             # Local-only PDFs for testing (ignored by Git)
 │   ├── crawled/
 │   │   └── scraped.jsonl  # Crawled records for the separate ingestor
 │   └── sources/
@@ -185,24 +185,55 @@ To run the application locally, provide your Google Gemini API key by setting up
      uv run streamlit run app.py --server.headless true
      ```
 
+### Current PDF testing: local files + Gemini embeddings
 
-### Qdrant Cloud and PDF indexing
+For local development and testing, put PDFs in `data/files/`. This folder is
+ignored by Git, so the documents remain on your machine and are not committed
+or shared. Each developer should supply their own permitted
+test documents locally.
 
-The app connects directly to your Qdrant Cloud cluster using `QDRANT_API_KEY`
-and the configured cluster endpoint. It continues to read PDFs from
-`data/files/`, split them into 1,000-character chunks with 200 characters of
-overlap, and create 3,072-dimensional embeddings with `gemini-embedding-001`.
-On first startup, the app creates the cloud collection
+The current PDF retrieval option reads those local PDFs, splits them into
+1,000-character chunks with 200 characters of overlap, and creates
+3,072-dimensional embeddings with `gemini-embedding-001`. The app connects
+directly to the configured Qdrant Cloud cluster using `QDRANT_API_KEY`. On
+first startup, it creates the cloud collection
 `tku_admin_pdf_gemini_embedding_001_v1` and uploads the chunks and embeddings.
 Subsequent startups compare stable chunk IDs and only embed changed or missing
 PDFs; removed PDFs are deleted from that app-managed collection. Keep this
 collection dedicated to this app's PDF index.
 
-The initial indexing runs in the app's runtime (your computer for local runs,
-or the Streamlit Cloud instance when deployed), while embedding requests are
-sent to Gemini and vectors are stored in Qdrant Cloud. Indexing the same
-collection from multiple app instances at the same time is not coordinated, so
-run a single instance during initial indexing.
+Indexing runs in the app's runtime (your computer for local runs, or the
+Streamlit Cloud instance when deployed); embedding requests go to Gemini and
+vectors are stored in Qdrant Cloud. Indexing the same collection from multiple
+app instances at the same time is not coordinated, so run a single instance
+during initial indexing.
+In PDF/Gemini mode, the app asks for confirmation before creating embeddings
+or uploading/updating PDF chunks in Qdrant. The notice appears in the main
+panel, with the **Initialize retrieval** button in the sidebar above the Gemini
+chat model selector. Changing the selected collection or local PDF files
+requires confirming initialization again.
+
+The **Collection** selector is available for both the PDF/Gemini and
+BGE-M3 retrieval routes. It lists collections with the route's expected
+unnamed cosine-vector dimension (3,072 for Gemini or 1,024 for BGE-M3) and
+defaults to that route's existing collection. Dimension compatibility does not
+prove that a collection was created with the same embedding model; only select
+a collection whose vectors were generated with the matching model and settings.
+For PDF/Gemini indexing, the default collection is the app-managed index that
+cleans up stale PDF chunks. If you select another compatible collection, the
+app adds/updates matching local PDF sources but does not delete other or stale
+points from that collection.
+
+### Planned third retrieval option: PDFs in GCS + Gemini embeddings
+
+The local-PDF option is for development and testing. The planned third option
+will read the PDFs from Google Cloud Storage instead of `data/files/` and still
+use `gemini-embedding-001` with its own compatible Qdrant index. It will use the
+same Gemini-compatible collection selector. This GCS-backed PDF retrieval
+option is **not implemented yet**; the current main app only supports local
+PDFs with Gemini embeddings and crawled records with BGE-M3. The ingestor's
+existing ability to read a crawled JSONL object from GCS is a separate workflow
+and does not provide GCS-backed PDF retrieval.
 
 For Streamlit Community Cloud, add `QDRANT_API_KEY` and `GOOGLE_API_KEY` in the
 app's **Advanced settings > Secrets**.
@@ -256,8 +287,8 @@ embeddings with the same model used by the ingestor and searches
 sync PDFs into or modify the BGE-M3 collection. Set
 `BGE_EMBEDDING_BACKEND=local` (the default) to run BGE-M3 in the app process, or
 `BGE_EMBEDDING_BACKEND=remote` to call a Modal-hosted BGE-M3 endpoint.
-When BGE retrieval is selected, the **BGE-M3 collection** selector lists
-Qdrant collections with a 1,024-dimensional cosine vector and defaults to
+When BGE retrieval is selected, the **Collection** selector lists Qdrant
+collections with a 1,024-dimensional cosine vector and defaults to
 `tku_admin_scraped_bge_m3_v1` when available. Choose another collection only
 when its vectors were generated with the same BGE-M3 model and dense-vector
 settings; matching dimensions alone do not guarantee embedding compatibility.

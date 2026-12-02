@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from src.auth import (
     BGEEmbeddingConfig,
@@ -9,8 +10,16 @@ from src.auth import (
     resolve_bge_embedding_config,
     resolve_qdrant_cloud_credentials,
 )
-from src.config import BGE_COLLECTION, CHAT_MODELS, DEFAULT_CHAT_MODEL, PDF_DIRECTORY
-from src.retrieval.bge import list_bge_collections
+from src.config import (
+    BGE_COLLECTION,
+    BGE_EMBEDDING_DIMENSIONS,
+    CHAT_MODELS,
+    DEFAULT_CHAT_MODEL,
+    EMBEDDING_DIMENSIONS,
+    PDF_DIRECTORY,
+    QDRANT_COLLECTION,
+)
+from src.retrieval.collections import list_compatible_collections
 from src.ui import show_api_key_message, show_qdrant_cloud_config_message
 
 
@@ -20,9 +29,10 @@ class SidebarSettings:
     qdrant_credentials: QdrantCloudCredentials = field(repr=False)
     retrieval_source: str
     bge_embedding_config: BGEEmbeddingConfig | None
-    bge_collection: str
+    collection_name: str
     chat_model: str
     debug_mode: bool
+    initialization_button_slot: DeltaGenerator
 
 
 def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
@@ -55,27 +65,51 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
         st.stop()
 
     if retrieval_source == "bge":
-        bge_collections = list_bge_collections(qdrant_credentials)
-        if not bge_collections:
+        collection_names = list_compatible_collections(
+            qdrant_credentials,
+            BGE_EMBEDDING_DIMENSIONS,
+            default_collection=BGE_COLLECTION,
+        )
+        if not collection_names:
             st.info(
                 "No Qdrant collections with a 1,024-dimensional cosine vector "
                 "were found. Run the BGE-M3 ingestor first."
             )
             st.stop()
-        bge_collection = _show_bge_collection_selector(
-            bge_collections,
+        collection_name = _show_collection_selector(
+            collection_names,
+            retrieval_source="bge",
+            default_collection=BGE_COLLECTION,
+            dimensions=BGE_EMBEDDING_DIMENSIONS,
             disabled=disabled,
         )
+        initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
         _show_document_inventory(
             retrieval_source,
             bge_embedding_config,
-            bge_collection,
+            collection_name,
         )
     else:
-        bge_collection = BGE_COLLECTION
+        collection_names = list_compatible_collections(
+            qdrant_credentials,
+            EMBEDDING_DIMENSIONS,
+            default_collection=QDRANT_COLLECTION,
+            include_missing_default=True,
+        )
+        collection_name = _show_collection_selector(
+            collection_names,
+            retrieval_source="pdf",
+            default_collection=QDRANT_COLLECTION,
+            dimensions=EMBEDDING_DIMENSIONS,
+            disabled=disabled,
+        )
+        initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
-        _show_document_inventory(retrieval_source)
+        _show_document_inventory(
+            retrieval_source,
+            collection_name=collection_name,
+        )
 
     debug_mode = _show_debug_toggle(disabled=disabled)
     return SidebarSettings(
@@ -83,9 +117,10 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
         qdrant_credentials=qdrant_credentials,
         retrieval_source=retrieval_source,
         bge_embedding_config=bge_embedding_config,
-        bge_collection=bge_collection,
+        collection_name=collection_name,
         chat_model=chat_model,
         debug_mode=debug_mode,
+        initialization_button_slot=initialization_button_slot,
     )
 
 
@@ -113,31 +148,35 @@ def _show_retrieval_source_selector(
         )
 
 
-def _show_bge_collection_selector(
+def _show_collection_selector(
     collections: list[str],
     *,
+    retrieval_source: str,
+    default_collection: str,
+    dimensions: int,
     disabled: bool = False,
 ) -> str:
-    """Select a BGE-compatible collection, defaulting to the ingestor's."""
+    """Select a compatible collection, defaulting to the route's index."""
     if not collections:
-        raise ValueError("At least one BGE-compatible collection is required.")
+        raise ValueError("At least one compatible Qdrant collection is required.")
 
-    if st.session_state.get("bge_collection") not in collections:
-        st.session_state.bge_collection = (
-            BGE_COLLECTION if BGE_COLLECTION in collections else collections[0]
+    key = f"{retrieval_source}_collection"
+    if st.session_state.get(key) not in collections:
+        st.session_state[key] = (
+            default_collection if default_collection in collections else collections[0]
         )
 
     with st.sidebar:
         return st.selectbox(
             "Collection",
             options=collections,
-            index=collections.index(st.session_state.bge_collection),
-            key="bge_collection",
+            index=collections.index(st.session_state[key]),
+            key=key,
             disabled=disabled,
             help=(
-                "Only collections with a 1,024-dimensional cosine vector are "
-                "listed. The selected collection must have been embedded with "
-                "the same BGE-M3 model and settings."
+                f"Only collections with an unnamed {dimensions}-dimensional "
+                "cosine vector are listed. The collection must also use the "
+                "same embedding model and settings as this retrieval route."
             ),
         )
 
@@ -145,13 +184,13 @@ def _show_bge_collection_selector(
 def _show_document_inventory(
     retrieval_source: str,
     bge_embedding_config: BGEEmbeddingConfig | None = None,
-    bge_collection: str = BGE_COLLECTION,
+    collection_name: str = QDRANT_COLLECTION,
 ) -> None:
     """Display information about the selected retrieval index."""
     with st.sidebar:
         if retrieval_source == "bge":
             st.subheader("🌐 Crawled document index")
-            st.caption(f"Qdrant collection: `{bge_collection}`")
+            st.caption(f"Qdrant collection: `{collection_name}`")
             if bge_embedding_config:
                 st.caption(
                     f"BGE-M3 embeddings: `{bge_embedding_config.backend}` backend"
@@ -159,6 +198,7 @@ def _show_document_inventory(
             return
 
         st.subheader("📂 Loaded Official Documents")
+        st.caption(f"Qdrant collection: `{collection_name}`")
         PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
         available_pdfs = sorted(PDF_DIRECTORY.glob("*.pdf"))
         if available_pdfs:
@@ -191,6 +231,12 @@ def _show_model_selector(*, disabled: bool = False) -> str:
         )
 
 
+def _show_initialization_button_slot() -> DeltaGenerator:
+    """Reserve sidebar space for the retrieval initialization button."""
+    with st.sidebar:
+        return st.empty()
+
+
 def _show_debug_toggle(*, disabled: bool = False) -> bool:
     """Show the opt-in debug toggle and explain its behavior."""
     with st.sidebar:
@@ -200,16 +246,15 @@ def _show_debug_toggle(*, disabled: bool = False) -> bool:
             value=False,
             key="debug_mode",
             disabled=disabled,
-            help="Show embedding vectors, retrieved chunks, model prompts, responses, and timings.",
+            help=(
+                "Show embedding vectors, retrieved chunks, model prompts, "
+                "responses, and timings. Debug mode is locked while retrieval "
+                "resources or a response are being processed."
+            ),
         )
         if debug_mode:
             st.warning(
                 "Debug details include your question, retrieved document text, and model prompt. "
                 "Do not enable this on a shared or public deployment."
-            )
-        if disabled:
-            st.caption(
-                "Debug mode is locked while retrieval resources or a response "
-                "are being processed."
             )
     return debug_mode

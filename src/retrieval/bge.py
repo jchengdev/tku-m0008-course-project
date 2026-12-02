@@ -8,7 +8,6 @@ import streamlit as st
 from langchain_core.embeddings import Embeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance
 
 from src.auth import BGEEmbeddingConfig, QdrantCloudCredentials
 from src.config import (
@@ -16,6 +15,11 @@ from src.config import (
     BGE_EMBEDDING_DIMENSIONS,
     BGE_EMBEDDING_MODEL,
     QDRANT_URL,
+)
+from src.retrieval.collections import (
+    get_collection_count,
+    list_compatible_collections,
+    validate_collection_vectors,
 )
 
 
@@ -136,19 +140,15 @@ def get_bge_resources(
             "Start the BGE-M3 ingestor and refresh after it creates the collection."
         )
 
-    info = client.get_collection(collection_name)
-    vectors = info.config.params.vectors
-    vector_config = vectors.get("") if isinstance(vectors, dict) else vectors
-    if (
-        vector_config is None
-        or vector_config.size != BGE_EMBEDDING_DIMENSIONS
-        or vector_config.distance != Distance.COSINE
-    ):
-        client.close()
-        raise ValueError(
-            f"Qdrant collection {collection_name!r} must use one unnamed "
-            f"{BGE_EMBEDDING_DIMENSIONS}-dimensional cosine vector."
+    try:
+        validate_collection_vectors(
+            client,
+            collection_name,
+            BGE_EMBEDDING_DIMENSIONS,
         )
+    except ValueError:
+        client.close()
+        raise
 
     if embedding_config.backend == "local":
         try:
@@ -190,29 +190,11 @@ def get_bge_resources(
 
 def list_bge_collections(qdrant_credentials: QdrantCloudCredentials) -> list[str]:
     """List collections compatible with the BGE-M3 dense vector shape."""
-    client = QdrantClient(
-        url=QDRANT_URL,
-        api_key=qdrant_credentials.api_key,
-        prefer_grpc=False,
+    return list_compatible_collections(
+        qdrant_credentials,
+        BGE_EMBEDDING_DIMENSIONS,
+        default_collection=BGE_COLLECTION,
     )
-    try:
-        compatible_collections = []
-        for collection in client.get_collections().collections:
-            info = client.get_collection(collection.name)
-            vectors = info.config.params.vectors
-            vector_config = vectors.get("") if isinstance(vectors, dict) else vectors
-            if (
-                vector_config is not None
-                and vector_config.size == BGE_EMBEDDING_DIMENSIONS
-                and vector_config.distance == Distance.COSINE
-            ):
-                compatible_collections.append(collection.name)
-        return sorted(
-            compatible_collections,
-            key=lambda name: (name != BGE_COLLECTION, name.casefold()),
-        )
-    finally:
-        client.close()
 
 
 def get_bge_collection_count(
@@ -220,14 +202,4 @@ def get_bge_collection_count(
     collection_name: str,
 ) -> int:
     """Return the indexed chunk count for one selected collection."""
-    client = QdrantClient(
-        url=QDRANT_URL,
-        api_key=qdrant_credentials.api_key,
-        prefer_grpc=False,
-    )
-    try:
-        if not client.collection_exists(collection_name):
-            return 0
-        return client.count(collection_name=collection_name, exact=True).count
-    finally:
-        client.close()
+    return get_collection_count(qdrant_credentials, collection_name)

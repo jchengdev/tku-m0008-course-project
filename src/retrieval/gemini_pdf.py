@@ -26,6 +26,7 @@ from src.config import (
     QDRANT_COLLECTION,
     QDRANT_URL,
 )
+from src.retrieval.collections import validate_collection_vectors
 
 
 def load_pdf_documents(pdf_path: Path) -> list[Document]:
@@ -104,7 +105,10 @@ def _scroll_source_points(
 
 
 def _sync_pdf_documents(
-    vectorstore: QdrantVectorStore, pdf_files: list[Path]
+    vectorstore: QdrantVectorStore,
+    pdf_files: list[Path],
+    *,
+    cleanup_stale_documents: bool,
 ) -> None:
     """Incrementally upsert PDF chunks and remove stale PDF records."""
     text_splitter = RecursiveCharacterTextSplitter(
@@ -136,11 +140,12 @@ def _sync_pdf_documents(
                 ids=[ids[index] for index in batch_indices],
             )
 
-        obsolete_ids = stored_ids - set(ids)
-        if obsolete_ids:
-            vectorstore.delete(ids=sorted(obsolete_ids))
+        if cleanup_stale_documents:
+            obsolete_ids = stored_ids - set(ids)
+            if obsolete_ids:
+                vectorstore.delete(ids=sorted(obsolete_ids))
 
-    if not pdf_files:
+    if not pdf_files or not cleanup_stale_documents:
         return
 
     stored = _scroll_source_points(vectorstore)
@@ -163,6 +168,7 @@ def _sync_pdf_documents(
 def get_gemini_pdf_resources(
     api_key_token: str,
     qdrant_credentials: QdrantCloudCredentials,
+    collection_name: str,
     file_signature: tuple[tuple[str, int, int], ...],
 ) -> tuple[GoogleGenerativeAIEmbeddings, QdrantVectorStore, list[str]]:
     """Sync PDF chunks with Gemini embeddings and cache the Qdrant resources."""
@@ -176,26 +182,42 @@ def get_gemini_pdf_resources(
         api_key=qdrant_credentials.api_key,
         prefer_grpc=False,
     )
-    if not client.collection_exists(QDRANT_COLLECTION):
+    collection_exists = client.collection_exists(collection_name)
+    if not collection_exists:
         client.create_collection(
-            collection_name=QDRANT_COLLECTION,
+            collection_name=collection_name,
             vectors_config=VectorParams(
                 size=EMBEDDING_DIMENSIONS,
                 distance=Distance.COSINE,
             ),
         )
+    else:
+        try:
+            validate_collection_vectors(
+                client,
+                collection_name,
+                EMBEDDING_DIMENSIONS,
+            )
+        except ValueError:
+            client.close()
+            raise
+
     client.create_payload_index(
-        collection_name=QDRANT_COLLECTION,
+        collection_name=collection_name,
         field_name="metadata.source",
         field_schema=PayloadSchemaType.KEYWORD,
     )
     vectorstore = QdrantVectorStore(
         client=client,
-        collection_name=QDRANT_COLLECTION,
+        collection_name=collection_name,
         embedding=embeddings,
     )
 
     pdf_files = [PDF_DIRECTORY / entry[0] for entry in file_signature]
-    _sync_pdf_documents(vectorstore, pdf_files)
+    _sync_pdf_documents(
+        vectorstore,
+        pdf_files,
+        cleanup_stale_documents=collection_name == QDRANT_COLLECTION,
+    )
 
     return embeddings, vectorstore, sorted(pdf.name for pdf in pdf_files)
