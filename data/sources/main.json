@@ -1,0 +1,62 @@
+{
+  "approved_hosts": [
+    "www.mohw.gov.tw",
+    "mohw.gov.tw",
+    "dep.mohw.gov.tw",
+    "www.nhi.gov.tw",
+    "nhi.gov.tw",
+    "data.nhi.gov.tw",
+    "mohwlaw.mohw.gov.tw"
+  ],
+  "file_hosts": ["media.nhi.gov.tw"],
+  "leaf_hosts": ["law.moj.gov.tw"],
+  "denied_hosts": [],
+  "gov": {
+    "https://www.mohw.gov.tw/mp-1.html": "MOHW",
+    "https://www.nhi.gov.tw/ch/mp-1.html": "NHI",
+    "https://mohwlaw.mohw.gov.tw/Default.aspx": "MOHWLAW"
+  },
+  "direct": {
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060001": "NHI-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060002": "NHI-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060008": "NHI-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060016": "NHI-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060038": "NHI-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0010048": "NHI-LAW",
+    "https://media.nhi.gov.tw/md/dl-51935-6bbb2188aecf488f9179ea6534a99855-3.pdf": "NHI-REG",
+    "https://media.nhi.gov.tw/md/dl-51936-34f465e79f0c4c3e9cace9306cdd0d38-3.pdf": "NHI-REG",
+    "https://media.nhi.gov.tw/md/dl-51939-22c20553daad430ea05c073d00b44b53-3.pdf": "NHI-REG",
+    "https://www.nhi.gov.tw/ch/dl-6581-472aa36eedbe44c6a4c698b00620c42d-1.pdf": "NHI-REG",
+    "https://www.nhi.gov.tw/ch/dl-37880-d7e064f1131947e4bcb4cf0e89ce7c4f-1.pdf": "NHI-REG",
+    "https://www.mohw.gov.tw/dl-93608-c43f8b18-d24c-4c52-890b-406b2e685794.html": "NHI-REG",
+    "https://mohw.gov.tw/dl-93639-610541e5-4e4e-42f4-85b0-f31678cfc1c2.html": "NHI-REG",
+    "https://www.mohw.gov.tw/dl-93643-30723201-0b73-4bae-bf00-d283a11e2611.html": "NHI-REG",
+    "https://www.mohw.gov.tw/dl-93621-4d1d9c2c-0c5b-49b6-a9ef-4515efe90d5e.html": "NHI-REG",
+    "https://mohw.gov.tw/dl-59793-244958eb-8a77-4c70-9733-0021c2c48b7f.html": "NHI-REG",
+    "https://www.nhi.gov.tw/ch/dl-99344-cc5c16bfff8e45e99329e8b4a2a18fb4-1.odt": "NHI-PROC",
+    "https://www.nhi.gov.tw/ch/dl-99327-9c8a294fc0f446d392dfa11a20635c86-1.odt": "NHI-PROC",
+    "https://www.nhi.gov.tw/ch/dl-69980-5a43928ee51048d5833f7b37a1670d1b-1.pdf": "NHI-PROC",
+    "https://www.nhi.gov.tw/ch/dl-7755-086b0c0e34da4f54a7030d67f8b9f363-1.pdf": "NHI-PROC",
+    "https://www.nhi.gov.tw/ch/dl-7531-6fcae07e321d4a7e85ed42d27da9f649-1.pdf": "NHI-PROC",
+    "https://www.nhi.gov.tw/ch/dl-58895-d692d60cf4d144d99bd1ecca675a371b-1.pdf": "NHI-PROC",
+    "https://data.nhi.gov.tw/ch/dl-12975-28af75913d1e407f8aa2cf890b302999-1.pdf": "NHI-PROC",
+    "https://data.nhi.gov.tw/ch/dl-8207-dfa155bcc4ac4ba3a1fc774ba4db18d4-1.pdf": "NHI-PROC",
+    "https://data.nhi.gov.tw/ch/dl-57002-e43f0550b4bd41dd919f6a899dcc8f35-1.pdf": "NHI-PROC",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020021": "HEALTH-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020189": "HEALTH-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020066": "HEALTH-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070008": "HEALTH-LAW",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0030066": "HEALTH-LAW",
+    "https://mohw.gov.tw/dl-92373-89a1ff3e-0f95-47f6-9b94-6140d78f6748.html": "HEALTH-LAW"
+  },
+  "candidates": {
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0050001": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0030001": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070001": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0050046": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070040": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020045": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0040001": "HEALTH-LAW-UNVERIFIED",
+    "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070004": "HEALTH-LAW-UNVERIFIED"
+  }
+}
