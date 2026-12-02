@@ -19,7 +19,10 @@ from src.config import (
     PDF_DIRECTORY,
     QDRANT_COLLECTION,
 )
-from src.retrieval.collections import list_compatible_collections
+from src.retrieval.collections import (
+    get_collection_summary,
+    list_compatible_collections,
+)
 from src.ui import show_api_key_message, show_qdrant_cloud_config_message
 
 
@@ -83,12 +86,12 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             dimensions=BGE_EMBEDDING_DIMENSIONS,
             disabled=disabled,
         )
+        _show_collection_summary(qdrant_credentials, collection_name)
         initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
         _show_document_inventory(
             retrieval_source,
             bge_embedding_config,
-            collection_name,
         )
     else:
         collection_names = list_compatible_collections(
@@ -104,11 +107,11 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             dimensions=EMBEDDING_DIMENSIONS,
             disabled=disabled,
         )
+        _show_collection_summary(qdrant_credentials, collection_name)
         initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
         _show_document_inventory(
             retrieval_source,
-            collection_name=collection_name,
         )
 
     debug_mode = _show_debug_toggle(disabled=disabled)
@@ -184,21 +187,17 @@ def _show_collection_selector(
 def _show_document_inventory(
     retrieval_source: str,
     bge_embedding_config: BGEEmbeddingConfig | None = None,
-    collection_name: str = QDRANT_COLLECTION,
 ) -> None:
     """Display information about the selected retrieval index."""
     with st.sidebar:
         if retrieval_source == "bge":
             st.subheader("🌐 Crawled document index")
-            st.caption(f"Qdrant collection: `{collection_name}`")
             if bge_embedding_config:
                 st.caption(
                     f"BGE-M3 embeddings: `{bge_embedding_config.backend}` backend"
                 )
             return
-
         st.subheader("📂 Loaded Official Documents")
-        st.caption(f"Qdrant collection: `{collection_name}`")
         PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
         available_pdfs = sorted(PDF_DIRECTORY.glob("*.pdf"))
         if available_pdfs:
@@ -209,6 +208,43 @@ def _show_document_inventory(
                 f"No PDFs found in `{PDF_DIRECTORY.relative_to(PDF_DIRECTORY.parent.parent)}/`. "
                 "Add PDFs there and rerun."
             )
+
+
+def _show_collection_summary(
+    qdrant_credentials: QdrantCloudCredentials,
+    collection_name: str,
+) -> None:
+    """Display compact vector and index statistics below the collection picker."""
+    collection_summary = get_collection_summary(
+        qdrant_credentials,
+        collection_name,
+    )
+    with st.sidebar:
+        st.caption(f"Qdrant collection: `{collection_name}`")
+        if collection_summary is None:
+            st.caption("Collection not created yet.")
+            return
+
+        point_count = (
+            f"{collection_summary.point_count:,}"
+            if collection_summary.point_count is not None
+            else "n/a"
+        )
+        dimensions = (
+            f"{collection_summary.vector_dimensions:,}D"
+            if collection_summary.vector_dimensions is not None
+            else "unknown dimensions"
+        )
+        distance = collection_summary.distance or "unknown distance"
+        indexed_count = (
+            f"{collection_summary.indexed_vectors_count:,}"
+            if collection_summary.indexed_vectors_count is not None
+            else "n/a"
+        )
+        st.caption(f"Points: {point_count} · Vector: {dimensions} {distance}")
+        st.caption(
+            f"Indexed vectors: {indexed_count} · Status: {collection_summary.status}"
+        )
 
 
 def _show_model_selector(*, disabled: bool = False) -> str:

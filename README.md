@@ -219,6 +219,9 @@ unnamed cosine-vector dimension (3,072 for Gemini or 1,024 for BGE-M3) and
 defaults to that route's existing collection. Dimension compatibility does not
 prove that a collection was created with the same embedding model; only select
 a collection whose vectors were generated with the matching model and settings.
+Below the selected collection, the sidebar shows its point count, vector
+dimensions and distance metric, plus the indexed-vector count and collection
+status.
 For PDF/Gemini indexing, the default collection is the app-managed index that
 cleans up stale PDF chunks. If you select another compatible collection, the
 app adds/updates matching local PDF sources but does not delete other or stale

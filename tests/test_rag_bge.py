@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from langchain_core.documents import Document
-from qdrant_client.models import Distance, VectorParams
+from qdrant_client.models import CollectionStatus, Distance, VectorParams
 
 from src.auth import resolve_bge_embedding_config
 from src.config import (
@@ -22,7 +22,10 @@ from src.retrieval.bge import (
     RemoteBGEM3Embeddings,
     list_bge_collections,
 )
-from src.retrieval.collections import list_compatible_collections
+from src.retrieval.collections import (
+    get_collection_summary,
+    list_compatible_collections,
+)
 from src.retrieval.gemini_pdf import get_gemini_pdf_resources
 
 
@@ -347,6 +350,39 @@ class BGECollectionListingTests(unittest.TestCase):
             )
 
         self.assertEqual(collections, [])
+
+
+class QdrantCollectionSummaryTests(unittest.TestCase):
+    def test_returns_point_vector_and_index_statistics(self):
+        client = unittest.mock.Mock()
+        client.collection_exists.return_value = True
+        client.count.return_value.count = 128
+        client.get_collection.return_value = SimpleNamespace(
+            indexed_vectors_count=96,
+            status=CollectionStatus.GREEN,
+            config=SimpleNamespace(
+                params=SimpleNamespace(
+                    vectors=VectorParams(
+                        size=EMBEDDING_DIMENSIONS,
+                        distance=Distance.COSINE,
+                    )
+                )
+            ),
+        )
+
+        with patch("src.retrieval.collections.QdrantClient", return_value=client):
+            summary = get_collection_summary(
+                SimpleNamespace(api_key="test-key"),
+                QDRANT_COLLECTION,
+            )
+
+        self.assertIsNotNone(summary)
+        self.assertEqual(summary.point_count, 128)
+        self.assertEqual(summary.vector_dimensions, EMBEDDING_DIMENSIONS)
+        self.assertEqual(summary.distance, "Cosine")
+        self.assertEqual(summary.indexed_vectors_count, 96)
+        self.assertEqual(summary.status, "green")
+        client.close.assert_called_once()
 
 
 if __name__ == "__main__":

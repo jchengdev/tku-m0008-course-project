@@ -1,8 +1,19 @@
+from dataclasses import dataclass
+
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance
 
 from src.auth import QdrantCloudCredentials
 from src.config import QDRANT_URL
+
+
+@dataclass(frozen=True)
+class CollectionSummary:
+    point_count: int
+    vector_dimensions: int | None
+    distance: str | None
+    indexed_vectors_count: int | None
+    status: str
 
 
 def list_compatible_collections(
@@ -59,6 +70,41 @@ def get_collection_count(
         if not client.collection_exists(collection_name):
             return 0
         return client.count(collection_name=collection_name, exact=True).count
+    finally:
+        client.close()
+
+
+def get_collection_summary(
+    qdrant_credentials: QdrantCloudCredentials,
+    collection_name: str,
+) -> CollectionSummary | None:
+    """Return compact collection statistics, or None if it does not exist."""
+    client = QdrantClient(
+        url=QDRANT_URL,
+        api_key=qdrant_credentials.api_key,
+        prefer_grpc=False,
+    )
+    try:
+        if not client.collection_exists(collection_name):
+            return None
+        info = client.get_collection(collection_name)
+        point_count = client.count(
+            collection_name=collection_name,
+            exact=True,
+        ).count
+        vectors = info.config.params.vectors
+        vector_config = vectors.get("") if isinstance(vectors, dict) else vectors
+        return CollectionSummary(
+            point_count=point_count,
+            vector_dimensions=(
+                vector_config.size if vector_config is not None else None
+            ),
+            distance=(
+                vector_config.distance.value if vector_config is not None else None
+            ),
+            indexed_vectors_count=info.indexed_vectors_count,
+            status=info.status.value,
+        )
     finally:
         client.close()
 
