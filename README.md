@@ -223,16 +223,17 @@ a small batch before processing a large corpus.
 
 ### BGE-M3 retrieval backend
 
-For local retrieval, install the optional dependencies:
+Choose the BGE-M3 backend with `BGE_EMBEDDING_BACKEND`:
 
-```bash
-uv sync --python 3.11 --extra local-bge
-```
+- **`local` (default):** The app runs BGE-M3 on the same machine/container as
+  Streamlit. Install its optional dependencies with
+  `uv sync --python 3.11 --extra local-bge`.
+- **`remote`:** The app sends embedding requests to a separately hosted BGE-M3
+  endpoint. Set `BGE_EMBEDDING_BACKEND = "remote"` plus the endpoint URL and
+  token in Section 4. Do not install the `local-bge` extra for this option.
 
-To use a remote endpoint instead, set the optional remote BGE-M3 settings in
-Section 4. The endpoint must accept bearer-authenticated `POST {"texts": [...]}`
-requests and return one 1,024-dimensional BGE-M3 vector per text. Do not install
-the `local-bge` extra for a remote deployment.
+The remote endpoint must accept bearer-authenticated `POST {"texts": [...]}`
+requests and return one 1,024-dimensional BGE-M3 vector per text.
 
 ### Gemini chat model
 
