@@ -1,9 +1,13 @@
 import hashlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from http.client import HTTPException
 from pathlib import Path
 from time import perf_counter
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 from uuid import NAMESPACE_URL, uuid5
 
 import streamlit as st
@@ -25,7 +29,7 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from src.auth import QdrantCloudCredentials
+from src.auth import BGEEmbeddingConfig, QdrantCloudCredentials
 from src.config import (
     BGE_COLLECTION,
     BGE_EMBEDDING_DIMENSIONS,
@@ -67,6 +71,78 @@ class LocalBGEM3Embeddings(Embeddings):
         return [[float(value) for value in vector] for vector in encoded]
 
 
+class RemoteBGEM3Embeddings(Embeddings):
+    """Call a remote BGE-M3 endpoint using the documented JSON contract."""
+
+    def __init__(
+        self,
+        endpoint_url: str,
+        api_key: str,
+        *,
+        timeout_seconds: float = 300,
+    ) -> None:
+        self.endpoint_url = endpoint_url
+        self.api_key = api_key
+        self.timeout_seconds = timeout_seconds
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        vectors = []
+        for start in range(0, len(texts), 8):
+            vectors.extend(self._encode(texts[start : start + 8]))
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._encode([text])[0]
+
+    def _encode(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        request = Request(
+            self.endpoint_url,
+            data=json.dumps({"texts": texts}).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=self.timeout_seconds) as response:
+                body = response.read()
+        except HTTPError as exc:
+            raise RuntimeError(
+                f"BGE-M3 endpoint returned HTTP {exc.code}."
+            ) from exc
+        except (URLError, HTTPException, OSError) as exc:
+            raise RuntimeError(f"BGE-M3 endpoint request failed: {exc}") from exc
+
+        try:
+            payload = json.loads(body.decode("utf-8"))
+            vectors = payload["embeddings"]
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise RuntimeError(
+                "BGE-M3 endpoint returned invalid JSON; expected an "
+                "'embeddings' array."
+            ) from exc
+        if not isinstance(vectors, list) or len(vectors) != len(texts):
+            raise RuntimeError(
+                "BGE-M3 endpoint returned an unexpected number of embeddings."
+            )
+
+        try:
+            converted = [[float(value) for value in vector] for vector in vectors]
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(
+                "BGE-M3 endpoint returned a non-numeric embedding."
+            ) from exc
+        if any(len(vector) != BGE_EMBEDDING_DIMENSIONS for vector in converted):
+            raise RuntimeError(
+                f"BGE-M3 endpoint vectors must have "
+                f"{BGE_EMBEDDING_DIMENSIONS} dimensions."
+            )
+        return converted
+
+
 @dataclass
 class RAGSystem:
     """Resources and operations for answering questions from the indexed documents."""
@@ -103,11 +179,13 @@ class RAGSystem:
             k=4,
         )
         retrieval_seconds = perf_counter() - retrieval_started
-        documents = [document for document, _score in retrieved]
+        documents = [document for document, _ in retrieved]
         context = _format_docs(documents)
 
         if progress_callback:
-            sources = ", ".join(_document_reference(document) for document in documents)
+            sources = ", ".join(
+                _document_reference(document) for document in documents
+            )
             progress_callback(
                 f"Retrieved {len(documents)} chunk(s)"
                 + (f": {sources}" if sources else ".")
@@ -327,7 +405,12 @@ def _sync_pdf_documents(
         vectorstore.delete(ids=stale_ids)
 
 
-@st.cache_resource(show_spinner="Connecting to Qdrant Cloud and syncing PDFs...")
+@st.cache_resource(
+    show_spinner=(
+        "Initializing `models/gemini-embedding-001` embeddings and syncing "
+        "PDF vectors to Qdrant..."
+    )
+)
 def _get_indexed_resources(
     api_key_token: str,
     qdrant_credentials: QdrantCloudCredentials,
@@ -369,34 +452,25 @@ def _get_indexed_resources(
     return embeddings, vectorstore, sorted(pdf.name for pdf in pdf_files)
 
 
-@st.cache_resource(show_spinner="Loading BGE-M3 and connecting to Qdrant...")
+@st.cache_resource(show_spinner=False)
 def _get_bge_resources(
     qdrant_credentials: QdrantCloudCredentials,
-) -> tuple[LocalBGEM3Embeddings, QdrantVectorStore]:
-    try:
-        from FlagEmbedding import BGEM3FlagModel
-    except ModuleNotFoundError as exc:
-        if exc.name != "FlagEmbedding":
-            raise
-        raise RuntimeError(
-            "Local BGE-M3 support is not installed. Run "
-            "`uv sync --extra local-bge` and restart the app."
-        ) from exc
-
-    model = BGEM3FlagModel(BGE_EMBEDDING_MODEL, use_fp16=False)
-    embeddings = LocalBGEM3Embeddings(model)
+    embedding_config: BGEEmbeddingConfig,
+    collection_name: str,
+) -> tuple[Embeddings, QdrantVectorStore]:
     client = QdrantClient(
         url=QDRANT_URL,
         api_key=qdrant_credentials.api_key,
         prefer_grpc=False,
     )
-    if not client.collection_exists(BGE_COLLECTION):
+    if not client.collection_exists(collection_name):
+        client.close()
         raise ValueError(
-            f"Qdrant collection {BGE_COLLECTION!r} does not exist yet. "
+            f"Qdrant collection {collection_name!r} does not exist. "
             "Start the BGE-M3 ingestor and refresh after it creates the collection."
         )
 
-    info = client.get_collection(BGE_COLLECTION)
+    info = client.get_collection(collection_name)
     vectors = info.config.params.vectors
     vector_config = vectors.get("") if isinstance(vectors, dict) else vectors
     if (
@@ -404,41 +478,103 @@ def _get_bge_resources(
         or vector_config.size != BGE_EMBEDDING_DIMENSIONS
         or vector_config.distance != Distance.COSINE
     ):
+        client.close()
         raise ValueError(
-            f"Qdrant collection {BGE_COLLECTION!r} must use one unnamed "
+            f"Qdrant collection {collection_name!r} must use one unnamed "
             f"{BGE_EMBEDDING_DIMENSIONS}-dimensional cosine vector."
+        )
+
+    if embedding_config.backend == "local":
+        try:
+            from FlagEmbedding import BGEM3FlagModel
+        except ModuleNotFoundError as exc:
+            client.close()
+            if exc.name != "FlagEmbedding":
+                raise
+            raise RuntimeError(
+                "Local BGE-M3 support is not installed. Run "
+                "`uv sync --extra local-bge` and restart the app, or set "
+                "`BGE_EMBEDDING_BACKEND=remote` with an HTTPS endpoint."
+            ) from exc
+
+        try:
+            model = BGEM3FlagModel(BGE_EMBEDDING_MODEL, use_fp16=False)
+        except Exception:
+            client.close()
+            raise
+        embeddings: Embeddings = LocalBGEM3Embeddings(model)
+    elif embedding_config.backend == "remote":
+        embeddings = RemoteBGEM3Embeddings(
+            embedding_config.endpoint_url,
+            embedding_config.api_key,
+        )
+    else:
+        raise ValueError(
+            f"Unsupported BGE-M3 embedding backend: {embedding_config.backend!r}."
         )
 
     vectorstore = QdrantVectorStore(
         client=client,
-        collection_name=BGE_COLLECTION,
+        collection_name=collection_name,
         embedding=embeddings,
     )
     return embeddings, vectorstore
 
 
-def get_bge_collection_count(qdrant_credentials: QdrantCloudCredentials) -> int:
-    """Return the number of indexed BGE-M3 chunks, or zero if not created yet."""
+def list_bge_collections(qdrant_credentials: QdrantCloudCredentials) -> list[str]:
+    """List collections compatible with the BGE-M3 dense vector shape."""
     client = QdrantClient(
         url=QDRANT_URL,
         api_key=qdrant_credentials.api_key,
         prefer_grpc=False,
     )
     try:
-        if not client.collection_exists(BGE_COLLECTION):
-            return 0
-        return client.count(collection_name=BGE_COLLECTION, exact=True).count
+        compatible_collections = []
+        for collection in client.get_collections().collections:
+            info = client.get_collection(collection.name)
+            vectors = info.config.params.vectors
+            vector_config = vectors.get("") if isinstance(vectors, dict) else vectors
+            if (
+                vector_config is not None
+                and vector_config.size == BGE_EMBEDDING_DIMENSIONS
+                and vector_config.distance == Distance.COSINE
+            ):
+                compatible_collections.append(collection.name)
+        return sorted(
+            compatible_collections,
+            key=lambda name: (name != BGE_COLLECTION, name.casefold()),
+        )
     finally:
         client.close()
 
 
-@st.cache_resource
+def get_bge_collection_count(
+    qdrant_credentials: QdrantCloudCredentials,
+    collection_name: str,
+) -> int:
+    """Return the indexed chunk count for one selected collection."""
+    client = QdrantClient(
+        url=QDRANT_URL,
+        api_key=qdrant_credentials.api_key,
+        prefer_grpc=False,
+    )
+    try:
+        if not client.collection_exists(collection_name):
+            return 0
+        return client.count(collection_name=collection_name, exact=True).count
+    finally:
+        client.close()
+
+
 def get_rag_system(
     api_key_token: str,
     qdrant_credentials: QdrantCloudCredentials,
     file_signature: tuple[tuple[str, int, int], ...],
     chat_model: str = DEFAULT_CHAT_MODEL,
     retrieval_source: str = "pdf",
+    bge_embedding_config: BGEEmbeddingConfig | None = None,
+    bge_collection: str = BGE_COLLECTION,
+    _progress_callback: Callable[[str], None] | None = None,
 ) -> tuple[RAGSystem | None, list[str]]:
     """Build a model-specific RAG system over cached indexed documents."""
     if chat_model not in CHAT_MODELS:
@@ -452,8 +588,21 @@ def get_rag_system(
         )
         embedding_model_name = EMBEDDING_MODEL
     elif retrieval_source == "bge":
-        embeddings, vectorstore = _get_bge_resources(qdrant_credentials)
-        indexed_files = ["crawled BGE-M3 chunks"]
+        if bge_embedding_config is None:
+            raise ValueError(
+                "BGE embedding settings are required for crawled-record retrieval."
+            )
+        if _progress_callback:
+            _progress_callback(
+                f"Preparing BGE-M3 embeddings and connecting to Qdrant "
+                f"collection `{bge_collection}`..."
+            )
+        embeddings, vectorstore = _get_bge_resources(
+            qdrant_credentials,
+            bge_embedding_config,
+            bge_collection,
+        )
+        indexed_files = [bge_collection]
         embedding_model_name = BGE_EMBEDDING_MODEL
     else:
         raise ValueError(f"Unsupported retrieval source: {retrieval_source}")

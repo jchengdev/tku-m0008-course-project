@@ -242,16 +242,30 @@ full corpus. The ingestion tool upserts changed records and removes obsolete
 chunks for a record when its text or chunk settings change; it does not yet
 remove records that have disappeared entirely from the source JSONL.
 
-### Local BGE-M3 retrieval test
+### BGE-M3 retrieval backend
 
 The app's **Retrieval index** sidebar selector can switch between the existing
 PDF/Gemini index and the crawled BGE-M3 collection. BGE-M3 mode generates query
-embeddings locally with the same model used by the ingestor and searches
+embeddings with the same model used by the ingestor and searches
 `tku_admin_scraped_bge_m3_v1`; answer generation still uses Gemini. It does not
-sync PDFs into or modify the BGE-M3 collection.
+sync PDFs into or modify the BGE-M3 collection. Set
+`BGE_EMBEDDING_BACKEND=local` (the default) to run BGE-M3 in the app process, or
+`BGE_EMBEDDING_BACKEND=remote` to call a Modal-hosted BGE-M3 endpoint.
+When BGE retrieval is selected, the **BGE-M3 collection** selector lists
+Qdrant collections with a 1,024-dimensional cosine vector and defaults to
+`tku_admin_scraped_bge_m3_v1` when available. Choose another collection only
+when its vectors were generated with the same BGE-M3 model and dense-vector
+settings; matching dimensions alone do not guarantee embedding compatibility.
+The app waits for you to click **Initialize retrieval** before loading or
+connecting embedding resources. Detailed initialization stages (including
+the selected collection, chunk count, backend, and model-loading progress) are
+shown only when **Debug mode** is enabled. Otherwise, initialization uses a
+generic spinner. No query is embedded until you submit a question.
 
-To enable this local-only mode, install the optional dependency group and start
-the main app with Python 3.11:
+#### Local machine: use local BGE-M3
+
+Install the optional dependency group in your local environment, then start the
+main app with Python 3.11:
 
 ```bash
 uv sync --python 3.11 --extra local-bge
@@ -260,9 +274,36 @@ uv run --python 3.11 streamlit run app.py
 
 Select **Crawled records · BGE-M3 (local)** after the ingestor has uploaded its
 first chunks. The first run downloads several gigabytes of model weights and
-loads them into memory. This mode is intended for local validation, not
-Streamlit Community Cloud; use a remote embedding service for a resource-limited
-deployment.
+loads them into memory.
+
+#### Streamlit Community Cloud: use the remote BGE-M3 endpoint
+
+Do **not** install the `local-bge` optional dependency on Streamlit Community
+Cloud. The regular project dependencies are sufficient; this avoids installing
+PyTorch and downloading the model onto the app instance.
+
+In the Cloud app's **Advanced settings > Secrets**, add the following settings
+(alongside the existing `GOOGLE_API_KEY` and `QDRANT_API_KEY`):
+
+```toml
+BGE_EMBEDDING_BACKEND = "remote"
+BGE_EMBEDDING_ENDPOINT_URL = "https://YOUR-MODAL-ENDPOINT.modal.run"
+BGE_EMBEDDING_API_KEY = "your_endpoint_token"
+```
+
+The endpoint must accept `POST` JSON shaped as `{"texts": ["..."]}`, require
+the matching bearer token in the `Authorization` header, and return
+`{"embeddings": [[...]]}` with one 1,024-dimensional BGE-M3 dense vector per
+input text. It must use the same `BAAI/bge-m3` model and compatible dense-vector
+settings as the ingestor. The app batches remote document embedding requests in
+groups of eight; query requests contain one text. Do not use Gemini embeddings
+for this collection because they are a different model and dimension.
+
+The root project keeps `FlagEmbedding` as an optional dependency: local
+development installs it with `--extra local-bge`, while a remote deployment
+must leave that extra uninstalled and set the remote backend secrets above.
+Existing PDF/Gemini retrieval remains unchanged regardless of the BGE backend
+setting.
 
 ### Gemini chat model
 
@@ -274,9 +315,10 @@ the PDFs.
 
 ### Debug mode
 
-Enable **Debug mode** in the sidebar to inspect the query embedding, Qdrant retrieval
-results and stored-vector samples, the prompt sent to Gemini, the model response,
-token usage (when supplied by the model), and per-step timings. During a request,
+Enable **Debug mode** near the bottom of the sidebar to inspect the query
+embedding, Qdrant retrieval results and stored-vector samples, the prompt sent
+to Gemini, the model response, token usage (when supplied by the model), and
+per-step timings. During a request,
 the app reports embedding and retrieval progress, shows the Gemini prompt before
 sending it, and streams the generated answer into the chat. Full vector values are
 shown in expandable panels. The debug toggle is locked while a response is being

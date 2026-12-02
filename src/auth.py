@@ -5,11 +5,68 @@ from typing import NamedTuple
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
+from src.config import (
+    BGE_EMBEDDING_API_KEY_SETTING,
+    BGE_EMBEDDING_BACKEND_SETTING,
+    BGE_EMBEDDING_ENDPOINT_SETTING,
+)
+
 logger = logging.getLogger(__name__)
 
 
 class QdrantCloudCredentials(NamedTuple):
     api_key: str
+
+
+class BGEEmbeddingConfig(NamedTuple):
+    backend: str
+    endpoint_url: str
+    api_key: str
+
+
+def _resolve_setting(name: str, default: str = "") -> str:
+    environment_value = os.environ.get(name)
+    if environment_value:
+        return environment_value.strip()
+
+    try:
+        secret_value = st.secrets.get(name)
+    except StreamlitSecretNotFoundError:
+        secret_value = None
+    except (AttributeError, KeyError, TypeError) as exc:
+        logger.warning("Unexpected error reading Streamlit setting %s: %s", name, exc)
+        secret_value = None
+
+    return str(secret_value or default).strip()
+
+
+def resolve_bge_embedding_config() -> BGEEmbeddingConfig:
+    """Resolve local or Modal-compatible BGE-M3 embedding settings."""
+    backend = _resolve_setting(BGE_EMBEDDING_BACKEND_SETTING, "local").lower()
+    if backend not in {"local", "remote"}:
+        raise ValueError(
+            f"{BGE_EMBEDDING_BACKEND_SETTING} must be 'local' or 'remote'."
+        )
+
+    endpoint_url = _resolve_setting(BGE_EMBEDDING_ENDPOINT_SETTING)
+    api_key = _resolve_setting(BGE_EMBEDDING_API_KEY_SETTING)
+    if backend == "remote":
+        if not endpoint_url.startswith("https://"):
+            raise ValueError(
+                f"{BGE_EMBEDDING_ENDPOINT_SETTING} must be an HTTPS URL "
+                "when the remote backend is selected."
+            )
+        if not api_key:
+            raise ValueError(
+                f"{BGE_EMBEDDING_API_KEY_SETTING} is required when the remote "
+                "BGE-M3 backend is selected."
+            )
+
+    return BGEEmbeddingConfig(
+        backend=backend,
+        endpoint_url=endpoint_url,
+        api_key=api_key,
+    )
 
 
 def resolve_api_key() -> str:

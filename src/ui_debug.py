@@ -22,7 +22,10 @@ def show_debug_toggle(*, disabled: bool = False) -> bool:
                 "Do not enable this on a shared or public deployment."
             )
         if disabled:
-            st.caption("Debug mode is locked while a response is being generated.")
+            st.caption(
+                "Debug mode is locked while retrieval resources or a response "
+                "are being processed."
+            )
     return debug_mode
 
 

@@ -1,5 +1,6 @@
 import streamlit as st
 
+from src.auth import BGEEmbeddingConfig
 from src.config import (
     BGE_COLLECTION,
     CHAT_MODELS,
@@ -44,18 +45,55 @@ def show_retrieval_source_selector(*, disabled: bool = False) -> str:
             key="retrieval_source",
             disabled=disabled,
             help=(
-                "BGE-M3 mode loads the model on this machine and queries the "
-                f"separate Qdrant collection `{BGE_COLLECTION}`."
+                "Choose which indexed collection and embedding model to use "
+                "for retrieval."
             ),
         )
 
 
-def show_document_inventory(retrieval_source: str) -> None:
+def show_bge_collection_selector(
+    collections: list[str],
+    *,
+    disabled: bool = False,
+) -> str:
+    """Select a BGE-compatible Qdrant collection, defaulting to the ingestor's."""
+    if not collections:
+        raise ValueError("At least one BGE-compatible collection is required.")
+
+    if st.session_state.get("bge_collection") not in collections:
+        st.session_state.bge_collection = (
+            BGE_COLLECTION if BGE_COLLECTION in collections else collections[0]
+        )
+
+    with st.sidebar:
+        return st.selectbox(
+            "Collection",
+            options=collections,
+            index=collections.index(st.session_state.bge_collection),
+            key="bge_collection",
+            disabled=disabled,
+            help=(
+                "Only collections with a 1,024-dimensional cosine vector are "
+                "listed. The selected collection must have been embedded with "
+                "the same BGE-M3 model and settings."
+            ),
+        )
+
+
+def show_document_inventory(
+    retrieval_source: str,
+    bge_embedding_config: BGEEmbeddingConfig | None = None,
+    bge_collection: str = BGE_COLLECTION,
+) -> None:
     """Display information about the selected retrieval index."""
     with st.sidebar:
         if retrieval_source == "bge":
             st.subheader("🌐 Crawled document index")
-            st.caption(f"Qdrant collection: `{BGE_COLLECTION}`")
+            st.caption(f"Qdrant collection: `{bge_collection}`")
+            if bge_embedding_config:
+                st.caption(
+                    f"BGE-M3 embeddings: `{bge_embedding_config.backend}` backend"
+                )
             return
 
         st.subheader("📂 Loaded Official Documents")
@@ -107,11 +145,14 @@ def show_qdrant_cloud_config_message() -> None:
     )
 
 
-def show_missing_index_message(retrieval_source: str) -> None:
+def show_missing_index_message(
+    retrieval_source: str,
+    bge_collection: str = BGE_COLLECTION,
+) -> None:
     """Explain why the selected index is not ready yet."""
     if retrieval_source == "bge":
         st.info(
-            f"No chunks are indexed in `{BGE_COLLECTION}` yet. Keep the ingestor "
+            f"No chunks are indexed in `{bge_collection}` yet. Keep the ingestor "
             "running, then refresh this app after it has uploaded its first batch."
         )
         return

@@ -1,8 +1,27 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from langchain_core.documents import Document
+from qdrant_client.models import Distance, VectorParams
 
-from src.rag import LocalBGEM3Embeddings, _format_docs
+from src.auth import resolve_bge_embedding_config
+from src.config import (
+    BGE_COLLECTION,
+    BGE_EMBEDDING_DIMENSIONS,
+    EMBEDDING_MODEL,
+    QDRANT_COLLECTION,
+)
+from src.rag import (
+    LocalBGEM3Embeddings,
+    RemoteBGEM3Embeddings,
+    _format_docs,
+    _get_indexed_resources,
+    list_bge_collections,
+)
 
 
 class FakeBGEM3Model:
@@ -61,6 +80,172 @@ class RetrievedDocumentFormattingTests(unittest.TestCase):
             _format_docs([document]),
             "[Source: guide.pdf p.1]\nUseful content",
         )
+
+
+class GeminiPDFEmbeddingTests(unittest.TestCase):
+    def test_pdf_index_uses_gemini_embedding_model_with_qdrant_storage(self):
+        credentials = SimpleNamespace(api_key="test-key")
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("src.rag.PDF_DIRECTORY", Path(temp_dir)),
+            patch("src.rag.GoogleGenerativeAIEmbeddings") as embeddings_factory,
+            patch("src.rag.QdrantClient") as qdrant_factory,
+            patch("src.rag.QdrantVectorStore") as vectorstore_factory,
+            patch("src.rag._sync_pdf_documents"),
+        ):
+            qdrant_factory.return_value.collection_exists.return_value = True
+            embeddings = embeddings_factory.return_value
+            vectorstore = vectorstore_factory.return_value
+
+            actual_embeddings, actual_vectorstore, indexed_files = (
+                _get_indexed_resources.__wrapped__("api-key", credentials, ())
+            )
+
+        embeddings_factory.assert_called_once_with(
+            model=EMBEDDING_MODEL,
+            google_api_key="api-key",
+        )
+        vectorstore_factory.assert_called_once_with(
+            client=qdrant_factory.return_value,
+            collection_name=QDRANT_COLLECTION,
+            embedding=embeddings,
+        )
+        self.assertIs(actual_embeddings, embeddings)
+        self.assertIs(actual_vectorstore, vectorstore)
+        self.assertEqual(indexed_files, [])
+
+
+class RemoteBGEM3EmbeddingsTests(unittest.TestCase):
+    class FakeResponse:
+        def __init__(self, body: bytes) -> None:
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            del _args
+
+        def read(self) -> bytes:
+            return self.body
+
+    def test_sends_bearer_auth_and_parses_modal_response(self):
+        vector = [0.25] * BGE_EMBEDDING_DIMENSIONS
+        response = self.FakeResponse(
+            json.dumps({"embeddings": [vector]}).encode("utf-8")
+        )
+        embeddings = RemoteBGEM3Embeddings(
+            "https://workspace--bge-embed.modal.run",
+            "test-token",
+        )
+
+        with patch("src.rag.urlopen", return_value=response) as urlopen_mock:
+            result = embeddings.embed_query("question")
+
+        self.assertEqual(result, vector)
+        request = urlopen_mock.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+        self.assertEqual(json.loads(request.data), {"texts": ["question"]})
+
+    def test_rejects_wrong_embedding_dimensions(self):
+        response = self.FakeResponse(
+            json.dumps({"embeddings": [[1.0, 2.0]]}).encode("utf-8")
+        )
+        embeddings = RemoteBGEM3Embeddings(
+            "https://workspace--bge-embed.modal.run",
+            "test-token",
+        )
+
+        with (
+            patch("src.rag.urlopen", return_value=response),
+            self.assertRaisesRegex(RuntimeError, "1024 dimensions"),
+        ):
+            embeddings.embed_query("question")
+
+    def test_remote_documents_are_sent_in_batches_of_eight(self):
+        vectors = [[float(index)] * BGE_EMBEDDING_DIMENSIONS for index in range(9)]
+        responses = [
+            self.FakeResponse(
+                json.dumps({"embeddings": vectors[:8]}).encode("utf-8")
+            ),
+            self.FakeResponse(
+                json.dumps({"embeddings": vectors[8:]}).encode("utf-8")
+            ),
+        ]
+        embeddings = RemoteBGEM3Embeddings(
+            "https://workspace--bge-embed.modal.run",
+            "test-token",
+        )
+
+        with patch("src.rag.urlopen", side_effect=responses) as urlopen_mock:
+            result = embeddings.embed_documents([f"text-{i}" for i in range(9)])
+
+        self.assertEqual(len(result), 9)
+        self.assertEqual(urlopen_mock.call_count, 2)
+
+
+class BGEEmbeddingConfigTests(unittest.TestCase):
+    def test_remote_mode_requires_https_url_and_api_key(self):
+        settings = {
+            "BGE_EMBEDDING_BACKEND": "remote",
+            "BGE_EMBEDDING_ENDPOINT_URL": "http://example.test/embed",
+            "BGE_EMBEDDING_API_KEY": "test-token",
+        }
+        with (
+            patch("src.auth._resolve_setting", side_effect=settings.get),
+            self.assertRaisesRegex(ValueError, "HTTPS URL"),
+        ):
+            resolve_bge_embedding_config()
+
+        settings["BGE_EMBEDDING_ENDPOINT_URL"] = (
+            "https://workspace--bge-embed.modal.run"
+        )
+        settings["BGE_EMBEDDING_API_KEY"] = ""
+        with (
+            patch("src.auth._resolve_setting", side_effect=settings.get),
+            self.assertRaisesRegex(ValueError, "BGE_EMBEDDING_API_KEY"),
+        ):
+            resolve_bge_embedding_config()
+
+    def test_rejects_unknown_backend(self):
+        with (
+            patch("src.auth._resolve_setting", return_value="gemini"),
+            self.assertRaisesRegex(ValueError, "local.*remote"),
+        ):
+            resolve_bge_embedding_config()
+
+
+class BGECollectionListingTests(unittest.TestCase):
+    def test_lists_only_compatible_collections_with_default_first(self):
+        collection_names = [
+            "other-bge",
+            BGE_COLLECTION,
+            "gemini-index",
+            "wrong-distance",
+        ]
+        vector_configs = {
+            "other-bge": VectorParams(size=1024, distance=Distance.COSINE),
+            BGE_COLLECTION: VectorParams(size=1024, distance=Distance.COSINE),
+            "gemini-index": VectorParams(size=3072, distance=Distance.COSINE),
+            "wrong-distance": VectorParams(size=1024, distance=Distance.DOT),
+        }
+        client = unittest.mock.Mock()
+        client.get_collections.return_value.collections = [
+            SimpleNamespace(name=name) for name in collection_names
+        ]
+        client.get_collection.side_effect = lambda name: SimpleNamespace(
+            config=SimpleNamespace(
+                params=SimpleNamespace(vectors=vector_configs[name])
+            )
+        )
+
+        with patch("src.rag.QdrantClient", return_value=client):
+            collections = list_bge_collections(
+                SimpleNamespace(api_key="test-key")
+            )
+
+        self.assertEqual(collections, [BGE_COLLECTION, "other-bge"])
+        client.close.assert_called_once()
 
 
 if __name__ == "__main__":
