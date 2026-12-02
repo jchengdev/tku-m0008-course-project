@@ -278,8 +278,8 @@ uv run --python 3.11 streamlit run app.py
 ```
 
 Select **Crawled records · BGE-M3 (local)** after the ingestor has uploaded its
-first chunks. The first run downloads several gigabytes of model weights and
-loads them into memory.
+first chunks. When configured for a remote endpoint, the selector instead
+shows **Crawled records · BGE-M3 (remote)**.
 
 #### Streamlit Community Cloud: use the remote BGE-M3 endpoint
 

@@ -27,15 +27,22 @@ class SidebarSettings:
 
 def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
     """Render the sidebar controls and return the selected app settings."""
-    retrieval_source = _show_retrieval_source_selector(disabled=disabled)
-    if retrieval_source == "bge":
-        try:
-            bge_embedding_config = resolve_bge_embedding_config()
-        except ValueError as exc:
-            st.error(f"Invalid BGE-M3 embedding configuration: {exc}")
-            st.stop()
-    else:
+    bge_config_error = None
+    try:
+        bge_embedding_config = resolve_bge_embedding_config()
+    except ValueError as exc:
+        bge_config_error = str(exc)
         bge_embedding_config = None
+
+    retrieval_source = _show_retrieval_source_selector(
+        bge_backend=(
+            bge_embedding_config.backend if bge_embedding_config else "local"
+        ),
+        disabled=disabled,
+    )
+    if retrieval_source == "bge" and bge_config_error is not None:
+        st.error(f"Invalid BGE-M3 embedding configuration: {bge_config_error}")
+        st.stop()
 
     api_key = resolve_api_key()
     if not api_key:
@@ -82,7 +89,11 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
     )
 
 
-def _show_retrieval_source_selector(*, disabled: bool = False) -> str:
+def _show_retrieval_source_selector(
+    *,
+    bge_backend: str,
+    disabled: bool = False,
+) -> str:
     """Choose between the PDF/Gemini and crawled/BGE-M3 indexes."""
     with st.sidebar:
         return st.selectbox(
@@ -91,7 +102,7 @@ def _show_retrieval_source_selector(*, disabled: bool = False) -> str:
             format_func=lambda source: (
                 "Local PDFs · Gemini embeddings"
                 if source == "pdf"
-                else "Crawled records · BGE-M3 (local)"
+                else f"Crawled records · BGE-M3 ({bge_backend})"
             ),
             key="retrieval_source",
             disabled=disabled,
