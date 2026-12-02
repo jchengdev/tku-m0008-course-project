@@ -29,7 +29,7 @@ def show_api_key_message() -> None:
     """Prompt the user to configure GOOGLE_API_KEY."""
     st.info(
         "Please provide a `GOOGLE_API_KEY` via `.streamlit/secrets.toml`, "
-        "an environment variable, or the sidebar to start."
+        "or an environment variable to start."
     )
 
 
