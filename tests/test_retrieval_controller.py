@@ -29,7 +29,7 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
             bge_embedding_config=None,
             debug_mode=False,
             initialization_button_slot=SimpleNamespace(
-                button=lambda *args, **kwargs: False
+                button=lambda: False
             ),
         )
         session_state = {
@@ -70,6 +70,73 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
             "Initialize retrieval",
             type="primary",
             disabled=False,
+            key="initialize_retrieval",
+        )
+
+    def test_confirm_click_marks_initialization_in_progress_before_rerun(self):
+        sidebar = SimpleNamespace(
+            retrieval_source="pdf",
+            collection_name="gemini-test-collection",
+            qdrant_credentials=SimpleNamespace(api_key="test-key"),
+            bge_embedding_config=None,
+            debug_mode=False,
+            initialization_button_slot=SimpleNamespace(
+                button=lambda: True
+            ),
+        )
+        session_state = SessionState(
+            active_retrieval_index=("pdf", "gemini-test-collection")
+        )
+
+        with (
+            patch(
+                "src.retrieval.controller.st.session_state",
+                session_state,
+            ),
+            patch(
+                "src.retrieval.controller.get_pdf_file_signature",
+                return_value=(("guide.pdf", 1024, 123),),
+            ),
+            patch("src.retrieval.controller.st.info"),
+            patch.object(sidebar.initialization_button_slot, "button") as button,
+            patch(
+                "src.retrieval.controller.st.rerun",
+                side_effect=StopBeforeInitialization,
+            ) as rerun,
+            patch("src.retrieval.controller.get_rag_system") as rag_factory,
+        ):
+            button.return_value = True
+            with self.assertRaises(StopBeforeInitialization):
+                initialize_selected_rag(sidebar)
+
+        self.assertTrue(session_state.retrieval_initialization_in_progress)
+        self.assertEqual(
+            session_state.confirmed_retrieval_initialization_key,
+            ("pdf", "gemini-test-collection", (("guide.pdf", 1024, 123),)),
+        )
+        rerun.assert_called_once()
+        rag_factory.assert_not_called()
+
+    def test_confirmed_initialization_renders_disabled_button(self):
+        button_slot = SimpleNamespace(button=lambda: None)
+        sidebar = SimpleNamespace(initialization_button_slot=button_slot)
+        session_state = SessionState(
+            confirmed_retrieval_initialization_key=("pdf", "collection", ()),
+            retrieval_initialization_in_progress=True,
+        )
+
+        with (
+            patch("src.retrieval.controller.st.session_state", session_state),
+            patch.object(button_slot, "button") as button,
+        ):
+            from src.retrieval.controller import _confirm_retrieval_initialization
+
+            _confirm_retrieval_initialization(sidebar, ("pdf", "collection", ()))
+
+        button.assert_called_once_with(
+            "Initializing retrieval...",
+            type="primary",
+            disabled=True,
             key="initialize_retrieval",
         )
 

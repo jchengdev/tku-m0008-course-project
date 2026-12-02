@@ -86,7 +86,6 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             dimensions=BGE_EMBEDDING_DIMENSIONS,
             disabled=disabled,
         )
-        _show_collection_summary(qdrant_credentials, collection_name)
         initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
         _show_document_inventory(
@@ -107,12 +106,14 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             dimensions=EMBEDDING_DIMENSIONS,
             disabled=disabled,
         )
-        _show_collection_summary(qdrant_credentials, collection_name)
         initialization_button_slot = _show_initialization_button_slot()
         chat_model = _show_model_selector(disabled=disabled)
         _show_document_inventory(
             retrieval_source,
         )
+
+    if st.session_state.get("debug_mode", False):
+        _show_collection_summary(qdrant_credentials, collection_name)
 
     debug_mode = _show_debug_toggle(disabled=disabled)
     return SidebarSettings(

@@ -45,17 +45,6 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
         initialization_key,
     )
 
-    initialization_complete = (
-        st.session_state.get("retrieval_initialization_complete_key")
-        == initialization_key
-    )
-    if (
-        not initialization_complete
-        and not st.session_state.get("retrieval_initialization_in_progress", False)
-    ):
-        st.session_state.retrieval_initialization_in_progress = True
-        st.rerun()
-
     initialization_status = None
     try:
         if sidebar.retrieval_source == "bge" and sidebar.debug_mode:
@@ -124,10 +113,22 @@ def _confirm_retrieval_initialization(
     sidebar: SidebarSettings,
     initialization_key: tuple,
 ) -> None:
-    if (
+    confirmed = (
         st.session_state.get("confirmed_retrieval_initialization_key")
         == initialization_key
-    ):
+    )
+    initialization_in_progress = st.session_state.get(
+        "retrieval_initialization_in_progress",
+        False,
+    )
+    if confirmed:
+        if initialization_in_progress:
+            sidebar.initialization_button_slot.button(
+                "Initializing retrieval...",
+                type="primary",
+                disabled=True,
+                key="initialize_retrieval",
+            )
         return
 
     st.info(
@@ -144,6 +145,7 @@ def _confirm_retrieval_initialization(
         key="initialize_retrieval",
     ):
         st.session_state.confirmed_retrieval_initialization_key = initialization_key
+        st.session_state.retrieval_initialization_in_progress = True
         st.rerun()
     st.stop()
 
