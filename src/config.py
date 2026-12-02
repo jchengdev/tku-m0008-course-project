@@ -8,6 +8,9 @@ QDRANT_URL = (
 )
 QDRANT_COLLECTION = "tku_admin_pdf_gemini_embedding_001_v1"
 EMBEDDING_DIMENSIONS = 3072
+BGE_COLLECTION = "tku_admin_scraped_bge_m3_v1"
+BGE_EMBEDDING_MODEL = "BAAI/bge-m3"
+BGE_EMBEDDING_DIMENSIONS = 1024
 
 PAGE_TITLE = "Taiwan International Student Healthcare & Admin Explainer"
 PAGE_ICON = "🏥"

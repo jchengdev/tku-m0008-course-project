@@ -53,8 +53,13 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
 
         with st.expander("Qdrant retrieval results"):
             for index, document in enumerate(trace["retrieved_documents"], start=1):
+                source_label = (
+                    f"{document['source']} — page {document['page']}"
+                    if document["page"] is not None
+                    else f"{document['title']} — {document['source']}".strip(" —")
+                )
                 st.markdown(
-                    f"**{index}. {document['source']} — page {document['page']} "
+                    f"**{index}. {source_label} "
                     f"(score: {document['score']})**"
                 )
                 st.write(document["content"])
@@ -83,8 +88,13 @@ def render_index_vectors(rag_system: RAGSystem) -> None:
             return
 
         for index, sample in enumerate(samples, start=1):
+            source_label = (
+                f"{sample['source']} — page {sample['page']}"
+                if sample["page"] is not None
+                else f"{sample['title']} — {sample['source']}".strip(" —")
+            )
             with st.expander(
-                f"Vector {index}: {sample['source']} — page {sample['page']}"
+                f"Vector {index}: {source_label}"
             ):
                 st.caption(f"Chunk ID: {sample['id']}")
                 st.write("Stored text chunk:", sample["content"])

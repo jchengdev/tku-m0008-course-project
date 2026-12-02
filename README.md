@@ -197,8 +197,7 @@ The initial indexing runs in the app's runtime (your computer for local runs,
 or the Streamlit Cloud instance when deployed), while embedding requests are
 sent to Gemini and vectors are stored in Qdrant Cloud. Indexing the same
 collection from multiple app instances at the same time is not coordinated, so
-run a single instance during initial indexing. JSONL crawling and a separate
-cloud indexing job are not part of this phase.
+run a single instance during initial indexing.
 
 For Streamlit Community Cloud, add `QDRANT_API_KEY` and `GOOGLE_API_KEY` in the
 app's **Advanced settings > Secrets**.
@@ -206,11 +205,9 @@ app's **Advanced settings > Secrets**.
 ### Separate BGE-M3 ingestion tool
 
 The `ingestion/` project is a local-only Streamlit utility for indexing the
-crawled JSONL into a separate Qdrant collection. It has its own dependencies so
-the current PDF/Gemini app is unaffected. The default collection is
+crawled JSONL into a separate Qdrant collection. Its dependencies are isolated
+so the current PDF/Gemini app remains lightweight by default. The collection is
 `tku_admin_scraped_bge_m3_v1`; do not point it at the Gemini PDF collection.
-The RAG app still queries Gemini vectors and cannot retrieve this BGE-M3
-collection until its query-embedding path is deliberately updated.
 
 From the repository root, install the isolated environment and start the tool:
 
@@ -244,6 +241,28 @@ Start with a small pilot and a modest embedding batch size before indexing the
 full corpus. The ingestion tool upserts changed records and removes obsolete
 chunks for a record when its text or chunk settings change; it does not yet
 remove records that have disappeared entirely from the source JSONL.
+
+### Local BGE-M3 retrieval test
+
+The app's **Retrieval index** sidebar selector can switch between the existing
+PDF/Gemini index and the crawled BGE-M3 collection. BGE-M3 mode generates query
+embeddings locally with the same model used by the ingestor and searches
+`tku_admin_scraped_bge_m3_v1`; answer generation still uses Gemini. It does not
+sync PDFs into or modify the BGE-M3 collection.
+
+To enable this local-only mode, install the optional dependency group and start
+the main app with Python 3.11:
+
+```bash
+uv sync --python 3.11 --extra local-bge
+uv run --python 3.11 streamlit run app.py
+```
+
+Select **Crawled records · BGE-M3 (local)** after the ingestor has uploaded its
+first chunks. The first run downloads several gigabytes of model weights and
+loads them into memory. This mode is intended for local validation, not
+Streamlit Community Cloud; use a remote embedding service for a resource-limited
+deployment.
 
 ### Gemini chat model
 

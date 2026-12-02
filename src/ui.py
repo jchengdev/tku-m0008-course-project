@@ -1,6 +1,7 @@
 import streamlit as st
 
 from src.config import (
+    BGE_COLLECTION,
     CHAT_MODELS,
     DEFAULT_CHAT_MODEL,
     PAGE_ICON,
@@ -25,13 +26,38 @@ def show_page_header() -> None:
     st.title(f"{PAGE_ICON} {PAGE_TITLE}")
     st.markdown(
         "Ask questions about **National Health Insurance (NHI)**, **ARC**, **health checkups**, "
-        "and **administrative procedures** in Taiwan—grounded strictly in official PDF documents."
+        "and **administrative procedures** in Taiwan—grounded in indexed official sources."
     )
 
 
-def show_document_inventory() -> None:
-    """Display available PDF documents in the sidebar."""
+def show_retrieval_source_selector(*, disabled: bool = False) -> str:
+    """Choose between the PDF/Gemini and crawled/BGE-M3 indexes."""
     with st.sidebar:
+        return st.selectbox(
+            "Retrieval index",
+            options=("pdf", "bge"),
+            format_func=lambda source: (
+                "Local PDFs · Gemini embeddings"
+                if source == "pdf"
+                else "Crawled records · BGE-M3 (local)"
+            ),
+            key="retrieval_source",
+            disabled=disabled,
+            help=(
+                "BGE-M3 mode loads the model on this machine and queries the "
+                f"separate Qdrant collection `{BGE_COLLECTION}`."
+            ),
+        )
+
+
+def show_document_inventory(retrieval_source: str) -> None:
+    """Display information about the selected retrieval index."""
+    with st.sidebar:
+        if retrieval_source == "bge":
+            st.subheader("🌐 Crawled document index")
+            st.caption(f"Qdrant collection: `{BGE_COLLECTION}`")
+            return
+
         st.subheader("📂 Loaded Official Documents")
         PDF_DIRECTORY.mkdir(parents=True, exist_ok=True)
         available_pdfs = sorted(PDF_DIRECTORY.glob("*.pdf"))
@@ -81,8 +107,15 @@ def show_qdrant_cloud_config_message() -> None:
     )
 
 
-def show_missing_pdfs_message() -> None:
-    """Inform the user that no reference PDFs were found."""
+def show_missing_index_message(retrieval_source: str) -> None:
+    """Explain why the selected index is not ready yet."""
+    if retrieval_source == "bge":
+        st.info(
+            f"No chunks are indexed in `{BGE_COLLECTION}` yet. Keep the ingestor "
+            "running, then refresh this app after it has uploaded its first batch."
+        )
+        return
+
     st.error(
         f"No PDF documents found in `{PDF_DIRECTORY}`. "
         "Please place official PDF files inside `data/files/` and refresh the page."

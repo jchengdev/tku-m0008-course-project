@@ -1,13 +1,13 @@
-from pathlib import Path
 from typing import Any, TypedDict
 
-from langchain_qdrant import QdrantVectorStore
 from langchain_core.documents import Document
+from langchain_qdrant import QdrantVectorStore
 
 
 class RetrievedChunk(TypedDict):
     source: str
-    page: int
+    page: int | None
+    title: str
     score: float
     content: str
 
@@ -30,7 +30,8 @@ class RAGDebugTrace(TypedDict):
 class VectorStoreSample(TypedDict):
     id: str
     source: str
-    page: int
+    page: int | None
+    title: str
     content: str
     embedding: list[float]
 
@@ -60,8 +61,13 @@ def build_rag_debug_trace(
         "time_to_first_token_seconds": time_to_first_token_seconds,
         "retrieved_documents": [
             {
-                "source": Path(document.metadata.get("source", "Unknown")).name,
-                "page": document.metadata.get("page", 0) + 1,
+                "source": str(document.metadata.get("source") or "Unknown"),
+                "page": (
+                    int(document.metadata["page"]) + 1
+                    if document.metadata.get("page") is not None
+                    else None
+                ),
+                "title": str(document.metadata.get("title") or ""),
                 "score": score,
                 "content": document.page_content,
             }
@@ -97,8 +103,13 @@ def get_index_debug_samples(
         samples.append(
             {
                 "id": str(point.id),
-                "source": Path(metadata.get("source", "Unknown")).name,
-                "page": metadata.get("page", 0) + 1,
+                "source": str(metadata.get("source") or "Unknown"),
+                "page": (
+                    int(metadata["page"]) + 1
+                    if metadata.get("page") is not None
+                    else None
+                ),
+                "title": str(metadata.get("title") or ""),
                 "content": payload.get("page_content", ""),
                 "embedding": [float(value) for value in vector],
             }
