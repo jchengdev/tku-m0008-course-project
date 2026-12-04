@@ -7,7 +7,9 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import Mock, patch
 
+import httpx
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from ingestion import processor
 
@@ -191,6 +193,113 @@ class ProcessorTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "Invalid JSON on line 1"):
             processor.preview_corpus(self.config)
+
+    def test_upsert_retries_wrapped_network_timeout_and_succeeds(self):
+        client = Mock()
+        client.upsert.side_effect = [
+            ResponseHandlingException(httpx.WriteTimeout("write timed out")),
+            None,
+        ]
+        points = [Mock()]
+        retry_notifications = []
+
+        with patch.object(processor.time, "sleep") as sleep:
+            processor._upsert_with_retry(
+                client,
+                self.config.collection_name,
+                points,
+                on_retry=retry_notifications.append,
+            )
+
+        self.assertEqual(client.upsert.call_count, 2)
+        self.assertIs(client.upsert.call_args_list[0].kwargs["points"], points)
+        self.assertIs(client.upsert.call_args_list[1].kwargs["points"], points)
+        self.assertEqual(retry_notifications, [1])
+        sleep.assert_called_once_with(1)
+
+    def test_upsert_stops_after_bounded_transient_retries(self):
+        client = Mock()
+        client.upsert.side_effect = ResponseHandlingException(
+            httpx.WriteTimeout("write timed out")
+        )
+
+        with (
+            patch.object(processor.time, "sleep") as sleep,
+            self.assertRaises(processor.QdrantUpsertError),
+        ):
+            processor._upsert_with_retry(
+                client,
+                self.config.collection_name,
+                [Mock()],
+            )
+
+        self.assertEqual(client.upsert.call_count, processor.QDRANT_UPSERT_MAX_ATTEMPTS)
+        self.assertEqual(
+            [call.args[0] for call in sleep.call_args_list],
+            list(processor.QDRANT_UPSERT_RETRY_DELAYS),
+        )
+
+    def test_upsert_does_not_retry_non_network_response_handling_errors(self):
+        client = Mock()
+        client.upsert.side_effect = ResponseHandlingException(
+            ValueError("invalid response")
+        )
+
+        with self.assertRaises(ResponseHandlingException):
+            processor._upsert_with_retry(
+                client,
+                self.config.collection_name,
+                [Mock()],
+            )
+
+        client.upsert.assert_called_once()
+
+    def test_ingestion_resumes_after_upsert_failure_from_completed_record(self):
+        self.write_records(
+            [
+                {"id": "official-1", "text": "First document.", "section": "gov"},
+                {"id": "official-2", "text": "Second document.", "section": "gov"},
+            ]
+        )
+        upsert_with_retry = processor._upsert_with_retry
+
+        def fail_second_record(client, collection_name, points, *, on_retry=None):
+            record_id = points[0].payload["metadata"]["record_id"]
+            if record_id == "official-2":
+                raise processor.QdrantUpsertError("temporary network failure")
+            return upsert_with_retry(
+                client,
+                collection_name,
+                points,
+                on_retry=on_retry,
+            )
+
+        with (
+            patch.object(
+                processor,
+                "_connect_qdrant",
+                side_effect=self.connect_qdrant,
+            ),
+            patch.object(
+                processor,
+                "_upsert_with_retry",
+                side_effect=fail_second_record,
+            ),
+            self.assertRaises(processor.QdrantUpsertError),
+        ):
+            processor.ingest_corpus(
+                self.config,
+                "test-key",
+                "http://localhost",
+                checkpoint_path=self.checkpoint,
+                model=FakeEmbeddingModel(),
+            )
+
+        resumed = self.ingest()
+
+        self.assertEqual(resumed["skipped_records"], 1)
+        self.assertEqual(resumed["indexed_records"], 1)
+        self.assertEqual(resumed["chunks_upserted"], 1)
 
 
 if __name__ == "__main__":

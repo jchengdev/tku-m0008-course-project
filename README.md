@@ -217,9 +217,11 @@ It defaults to `data/crawled/scraped.jsonl`.
 
 Configure `QDRANT_API_KEY` in `.streamlit/secrets.toml` or the environment. The
 tool previews the corpus, skips unverified candidate records by default, and
-saves a local resume checkpoint. Clearing the checkpoint does not delete
-existing Qdrant data. BGE-M3 downloads several gigabytes on first use; test with
-a small batch before processing a large corpus.
+saves a local resume checkpoint. Temporary Qdrant upload network errors are
+retried automatically; if retries are exhausted, restore the connection and
+start/resume ingestion again. Clearing the checkpoint does not delete existing
+Qdrant data. BGE-M3 downloads several gigabytes on first use; test with a small
+batch before processing a large corpus.
 
 ### BGE-M3 retrieval backend
 

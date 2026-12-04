@@ -12,7 +12,9 @@ if __package__:
     )
     from .processor import (
         CHECKPOINT_PATH,
+        QDRANT_UPSERT_MAX_ATTEMPTS,
         IngestionProgress,
+        QdrantUpsertError,
         clear_checkpoint,
         ingest_corpus,
         preview_corpus,
@@ -20,7 +22,9 @@ if __package__:
 else:
     from processor import (
         CHECKPOINT_PATH,
+        QDRANT_UPSERT_MAX_ATTEMPTS,
         IngestionProgress,
+        QdrantUpsertError,
         clear_checkpoint,
         ingest_corpus,
         preview_corpus,
@@ -203,6 +207,7 @@ def main() -> None:
         "loading_model": "Loading BGE-M3 model (first run may download several GB)",
         "connecting_qdrant": "Connecting to Qdrant and checking the collection",
         "embedding": "Embedding document chunks and uploading to Qdrant",
+        "retrying_upsert": "Retrying Qdrant upload after a temporary network error",
         "completed": "Ingestion completed",
     }
 
@@ -211,6 +216,11 @@ def main() -> None:
 
     def update_progress(update: IngestionProgress) -> None:
         label = phase_labels.get(update.phase, "Ingestion running")
+        if update.phase == "retrying_upsert":
+            label = (
+                f"{label} ({update.retry_attempt + 1}/"
+                f"{QDRANT_UPSERT_MAX_ATTEMPTS} attempts)"
+            )
         job_status.update(label=label, state="running", expanded=True)
         if total_chunks:
             fraction = min(update.chunks_completed / total_chunks, 1.0)
@@ -245,12 +255,27 @@ def main() -> None:
         )
 
     with st.status("Connecting and starting ingestion…", expanded=True) as job_status:
-        stats = ingest_corpus(
-            config,
-            api_key,
-            qdrant_url.strip(),
-            progress_callback=update_progress,
-        )
+        try:
+            stats = ingest_corpus(
+                config,
+                api_key,
+                qdrant_url.strip(),
+                progress_callback=update_progress,
+            )
+        except QdrantUpsertError as exc:
+            job_status.update(
+                label="Qdrant upload failed after retries",
+                state="error",
+                expanded=True,
+            )
+            st.error(str(exc))
+            st.info(
+                "Completed records remain in the local resume checkpoint. "
+                "After the connection is stable, click **Start / resume indexing** "
+                "to continue; any uncheckpointed record will be safely retried. "
+                "If the timeout persists, lower the Qdrant upsert batch size."
+            )
+            return
         progress.progress(1.0, text="Ingestion complete")
         job_status.update(label="Ingestion completed", state="complete", expanded=False)
     st.success(

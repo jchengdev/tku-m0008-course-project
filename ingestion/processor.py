@@ -10,8 +10,10 @@ from pathlib import Path
 from typing import IO, Any
 from uuid import NAMESPACE_URL, uuid5
 
+import httpx
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException
 from qdrant_client.models import (
     Distance,
     PayloadSchemaType,
@@ -22,6 +24,8 @@ from qdrant_client.models import (
 MODEL_NAME = "BAAI/bge-m3"
 VECTOR_SIZE = 1024
 CHECKPOINT_PATH = Path.home() / ".cache" / "tku-m0008-ingestion" / "progress.sqlite3"
+QDRANT_UPSERT_MAX_ATTEMPTS = 5
+QDRANT_UPSERT_RETRY_DELAYS = (1, 2, 4, 8)
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,11 @@ class IngestionProgress:
     chunks_upserted: int
     elapsed_seconds: float
     embedding_seconds: float
+    retry_attempt: int = 0
+
+
+class QdrantUpsertError(RuntimeError):
+    """Raised when a transient Qdrant upsert error persists after retries."""
 
 
 def _is_gcs_source(source: str) -> bool:
@@ -239,6 +248,51 @@ def _point_id(collection_name: str, record_id: str, chunk_index: int) -> str:
     )
 
 
+def _is_transient_network_error(error: Exception) -> bool:
+    current: Exception | None = error
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        if isinstance(current, httpx.TransportError):
+            return True
+        source = getattr(current, "source", None)
+        current = (
+            source
+            if isinstance(source, Exception)
+            else current.__cause__ or current.__context__
+        )
+    return False
+
+
+def _upsert_with_retry(
+    client: QdrantClient,
+    collection_name: str,
+    points: list[PointStruct],
+    *,
+    on_retry: Callable[[int], None] | None = None,
+) -> None:
+    for attempt in range(1, QDRANT_UPSERT_MAX_ATTEMPTS + 1):
+        try:
+            client.upsert(
+                collection_name=collection_name,
+                points=points,
+                wait=True,
+            )
+            return
+        except (httpx.TransportError, ResponseHandlingException) as exc:
+            if not _is_transient_network_error(exc):
+                raise
+            if attempt == QDRANT_UPSERT_MAX_ATTEMPTS:
+                raise QdrantUpsertError(
+                    f"Qdrant upsert failed after {attempt} attempts due to a "
+                    f"network error: {exc}"
+                ) from exc
+            delay = QDRANT_UPSERT_RETRY_DELAYS[attempt - 1]
+            if on_retry:
+                on_retry(attempt)
+            time.sleep(delay)
+
+
 def _metadata(row: dict[str, Any], text_hash: str, chunk_index: int) -> dict[str, Any]:
     return {
         "source": str(row.get("final_url") or row.get("url") or "Unknown"),
@@ -276,7 +330,12 @@ def ingest_corpus(
     stats = {"indexed_records": 0, "skipped_records": 0, "chunks_upserted": 0}
     line_count = 0
 
-    def report_progress(phase: str, *, force: bool = False) -> None:
+    def report_progress(
+        phase: str,
+        *,
+        force: bool = False,
+        retry_attempt: int = 0,
+    ) -> None:
         nonlocal last_progress_at, last_phase
         if not progress_callback:
             return
@@ -296,6 +355,7 @@ def ingest_corpus(
                 embedding_seconds=(
                     now - embedding_started_at if embedding_started_at else 0.0
                 ),
+                retry_attempt=retry_attempt,
             )
         )
         last_progress_at = now
@@ -320,10 +380,15 @@ def ingest_corpus(
     def flush() -> None:
         if not pending_points:
             return
-        client.upsert(
-            collection_name=config.collection_name,
-            points=pending_points,
-            wait=True,
+        _upsert_with_retry(
+            client,
+            config.collection_name,
+            pending_points,
+            on_retry=lambda attempt: report_progress(
+                "retrying_upsert",
+                force=True,
+                retry_attempt=attempt,
+            ),
         )
         stats["chunks_upserted"] += len(pending_points)
         for record_id, flushed_count in pending_by_record.items():
