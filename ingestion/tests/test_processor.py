@@ -92,6 +92,17 @@ class ProcessorTests(unittest.TestCase):
             [{"id": "official-1", "text": "Short document.", "section": "gov"}]
         )
         updates = []
+        events = []
+
+        class TrackingEmbeddingModel(FakeEmbeddingModel):
+            def encode(self, texts, **kwargs):
+                events.append("encode")
+                return super().encode(texts, **kwargs)
+
+        def record_progress(update):
+            updates.append(update)
+            events.append(update)
+
         with patch.object(
             processor, "_connect_qdrant", side_effect=self.connect_qdrant
         ):
@@ -100,14 +111,26 @@ class ProcessorTests(unittest.TestCase):
                 "test-key",
                 "http://localhost",
                 checkpoint_path=self.checkpoint,
-                model=FakeEmbeddingModel(),
-                progress_callback=updates.append,
+                model=TrackingEmbeddingModel(),
+                progress_callback=record_progress,
             )
 
         self.assertEqual(
             [update.phase for update in updates],
-            ["connecting_qdrant", "embedding", "completed"],
+            [
+                "connecting_qdrant",
+                "embedding",
+                "uploading",
+                "embedding",
+                "completed",
+            ],
         )
+        self.assertEqual(updates[1].current_record_id, "official-1")
+        self.assertEqual(updates[1].current_batch_start, 1)
+        self.assertEqual(updates[1].current_batch_end, 1)
+        self.assertEqual(updates[1].current_record_chunks, 1)
+        self.assertLess(events.index(updates[1]), events.index("encode"))
+        self.assertEqual(updates[2].upload_batch_size, 1)
         self.assertEqual(updates[-1].chunks_completed, 1)
         self.assertEqual(updates[-1].chunks_embedded, 1)
         self.assertEqual(updates[-1].chunks_upserted, 1)
@@ -135,7 +158,14 @@ class ProcessorTests(unittest.TestCase):
 
         self.assertEqual(
             [update.phase for update in updates],
-            ["loading_model", "connecting_qdrant", "embedding", "completed"],
+            [
+                "loading_model",
+                "connecting_qdrant",
+                "embedding",
+                "uploading",
+                "embedding",
+                "completed",
+            ],
         )
         embedding_module.BGEM3FlagModel.assert_called_once_with(
             processor.MODEL_NAME,

@@ -62,6 +62,11 @@ class IngestionProgress:
     elapsed_seconds: float
     embedding_seconds: float
     retry_attempt: int = 0
+    current_record_id: str | None = None
+    current_batch_start: int | None = None
+    current_batch_end: int | None = None
+    current_record_chunks: int | None = None
+    upload_batch_size: int = 0
 
 
 class QdrantUpsertError(RuntimeError):
@@ -335,6 +340,11 @@ def ingest_corpus(
         *,
         force: bool = False,
         retry_attempt: int = 0,
+        current_record_id: str | None = None,
+        current_batch_start: int | None = None,
+        current_batch_end: int | None = None,
+        current_record_chunks: int | None = None,
+        upload_batch_size: int = 0,
     ) -> None:
         nonlocal last_progress_at, last_phase
         if not progress_callback:
@@ -356,6 +366,11 @@ def ingest_corpus(
                     now - embedding_started_at if embedding_started_at else 0.0
                 ),
                 retry_attempt=retry_attempt,
+                current_record_id=current_record_id,
+                current_batch_start=current_batch_start,
+                current_batch_end=current_batch_end,
+                current_record_chunks=current_record_chunks,
+                upload_batch_size=upload_batch_size,
             )
         )
         last_progress_at = now
@@ -380,6 +395,11 @@ def ingest_corpus(
     def flush() -> None:
         if not pending_points:
             return
+        report_progress(
+            "uploading",
+            force=True,
+            upload_batch_size=len(pending_points),
+        )
         _upsert_with_retry(
             client,
             config.collection_name,
@@ -388,6 +408,7 @@ def ingest_corpus(
                 "retrying_upsert",
                 force=True,
                 retry_attempt=attempt,
+                upload_batch_size=len(pending_points),
             ),
         )
         stats["chunks_upserted"] += len(pending_points)
@@ -516,6 +537,14 @@ def ingest_corpus(
                     chunk_batch = chunks[start : start + config.embedding_batch_size]
                     if embedding_started_at is None:
                         embedding_started_at = time.monotonic()
+                    report_progress(
+                        "embedding",
+                        force=True,
+                        current_record_id=record_id,
+                        current_batch_start=start + 1,
+                        current_batch_end=start + len(chunk_batch),
+                        current_record_chunks=len(chunks),
+                    )
                     encoded = model.encode(
                         chunk_batch,
                         batch_size=config.embedding_batch_size,

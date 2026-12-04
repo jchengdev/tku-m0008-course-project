@@ -210,6 +210,7 @@ def main() -> None:
         "loading_model": "Loading BGE-M3 model (first run may download several GB)",
         "connecting_qdrant": "Connecting to Qdrant and checking the collection",
         "embedding": "Embedding document chunks and uploading to Qdrant",
+        "uploading": "Uploading embedded chunks to Qdrant",
         "retrying_upsert": "Retrying Qdrant upload after a temporary network error",
         "completed": "Ingestion completed",
     }
@@ -224,6 +225,22 @@ def main() -> None:
                 f"{label} ({update.retry_attempt + 1}/"
                 f"{QDRANT_UPSERT_MAX_ATTEMPTS} attempts)"
             )
+        elif (
+            update.phase == "embedding"
+            and update.current_batch_start is not None
+            and update.current_batch_end is not None
+            and update.current_record_chunks is not None
+        ):
+            record_id = update.current_record_id or "unknown"
+            if len(record_id) > 80:
+                record_id = f"{record_id[:77]}..."
+            label = (
+                f"Embedding chunks {update.current_batch_start}-"
+                f"{update.current_batch_end} of {update.current_record_chunks} "
+                f"for record {record_id}"
+            )
+        elif update.phase in {"uploading", "retrying_upsert"}:
+            label = f"{label} ({update.upload_batch_size:,} chunks)"
         job_status.update(label=label, state="running", expanded=True)
         if total_chunks:
             fraction = min(update.chunks_completed / total_chunks, 1.0)
@@ -237,8 +254,8 @@ def main() -> None:
         remaining = "Estimating…"
         if (
             total_chunks
-            and update.chunks_embedded >= 100
-            and update.embedding_seconds >= 5
+            and update.chunks_embedded >= config.embedding_batch_size
+            and update.embedding_seconds >= 10
         ):
             chunks_per_second = update.chunks_embedded / update.embedding_seconds
             remaining_chunks = max(total_chunks - update.chunks_completed, 0)
@@ -246,8 +263,26 @@ def main() -> None:
         elif total_chunks and update.chunks_completed >= total_chunks:
             remaining = "Almost done"
 
+        detail = ""
+        if (
+            update.phase == "embedding"
+            and update.current_batch_start is not None
+            and update.current_batch_end is not None
+            and update.current_record_chunks is not None
+        ):
+            detail = (
+                f"Current batch: {update.current_batch_start}-"
+                f"{update.current_batch_end} of {update.current_record_chunks} "
+                f"chunks in record `{update.current_record_id or 'unknown'}`  \n"
+            )
+        elif update.phase in {"uploading", "retrying_upsert"}:
+            detail = (
+                f"Current upload: {update.upload_batch_size:,} chunks  \n"
+            )
+
         status.write(
             f"**{label}**  \n"
+            f"{detail}"
             f"Records read: {update.lines_read:,} · "
             f"indexed: {update.indexed_records:,} · "
             f"skipped: {update.skipped_records:,}  \n"
