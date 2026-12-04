@@ -135,12 +135,15 @@ def main() -> None:
     )
     preview_col, process_col = st.columns(2)
     with preview_col:
-        preview_clicked = st.button("Scan / dry-run preview", use_container_width=True)
+        preview_clicked = st.button(
+            "Scan / dry-run preview",
+            width="stretch",
+        )
     with process_col:
         process_clicked = st.button(
             "Start / resume indexing",
             type="primary",
-            use_container_width=True,
+            width="stretch",
         )
 
     if preview_clicked:
@@ -173,7 +176,7 @@ def main() -> None:
                 for section, count in sorted(summary.sections.items())
             ],
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
         )
 
     st.divider()
