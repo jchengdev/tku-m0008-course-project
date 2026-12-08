@@ -61,7 +61,7 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
 
 def render_index_vectors(rag_system: RAGSystem) -> None:
     """Display a small sample of vectors currently stored in Qdrant."""
-    with st.expander("Qdrant stored-vector samples"):
+    with st.expander("Qdrant stored-vector samples (randomized)"):
         samples = get_index_debug_samples(rag_system.vectorstore)
         if not samples:
             st.info("Qdrant does not currently contain any indexed chunks.")

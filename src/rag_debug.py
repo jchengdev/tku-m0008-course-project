@@ -2,6 +2,9 @@ from typing import Any, TypedDict
 
 from langchain_core.documents import Document
 from langchain_qdrant import QdrantVectorStore
+from qdrant_client.models import Sample, SampleQuery
+
+DEBUG_VECTOR_SAMPLE_SIZE = 10
 
 
 class RetrievedChunk(TypedDict):
@@ -86,15 +89,16 @@ def build_rag_debug_trace(
 
 
 def get_index_debug_samples(
-    vectorstore: QdrantVectorStore, limit: int = 2
+    vectorstore: QdrantVectorStore, limit: int = DEBUG_VECTOR_SAMPLE_SIZE
 ) -> list[VectorStoreSample]:
-    """Read a small sample of stored chunks and vectors from Qdrant."""
-    points = vectorstore.client.scroll(
+    """Read a random sample of stored chunks and vectors from Qdrant."""
+    points = vectorstore.client.query_points(
         collection_name=vectorstore.collection_name,
+        query=SampleQuery(sample=Sample.RANDOM),
         limit=limit,
         with_payload=True,
         with_vectors=True,
-    )[0]
+    ).points
     samples = []
     for point in points:
         payload = point.payload or {}
