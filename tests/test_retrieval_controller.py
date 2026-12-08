@@ -66,7 +66,7 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
         rag_factory.assert_not_called()
         button.assert_called_once()
         info.assert_called_once_with(
-            "Confirm to initialize the embeddings retrieval. "
+            "Open the sidebar and confirm to initialize the embeddings retrieval. "
             "No query is embedded until you submit a question."
         )
         button.assert_called_once_with(
@@ -89,7 +89,6 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
         )
         session_state = SessionState(
             active_retrieval_index=("pdf", "gemini-test-collection"),
-            rag_processing=True,
             pending_query="Where can I find the application form?",
         )
 
@@ -223,7 +222,6 @@ class BGEInitializationStateTests(unittest.TestCase):
                 "remote",
                 "https://example.modal.run",
             ),
-            rag_processing=True,
             pending_query="Where can I find the application form?",
         )
 
@@ -260,7 +258,6 @@ class BGEInitializationStateTests(unittest.TestCase):
                 "https://example.modal.run",
             ),
         )
-        self.assertTrue(session_state.rag_processing)
         self.assertEqual(
             session_state.pending_query,
             "Where can I find the application form?",

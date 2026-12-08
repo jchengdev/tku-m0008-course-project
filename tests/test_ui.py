@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 from google.genai.errors import APIError
 from qdrant_client.http.exceptions import ApiException
 
-from src.ui import render_chat
+from src.ui import render_chat, show_page_header
 
 
 class StopAfterRerun(Exception):
@@ -41,7 +41,6 @@ class ChatRequestStateTests(unittest.TestCase):
                 session_state = SessionState(
                     messages=[{"role": "user", "content": "Find the form"}],
                     pending_query="Find the form",
-                    rag_processing=True,
                 )
                 rag_system = Mock()
                 rag_system.answer_question.side_effect = backend_error
@@ -59,10 +58,24 @@ class ChatRequestStateTests(unittest.TestCase):
                     with self.assertRaises(StopAfterRerun):
                         render_chat(rag_system)
 
-                self.assertFalse(session_state.rag_processing)
                 self.assertNotIn("pending_query", session_state)
                 self.assertIn(type(backend_error).__name__, session_state.rag_error)
                 rerun.assert_called_once()
+
+
+class PageLayoutTests(unittest.TestCase):
+    def test_sidebar_starts_collapsed(self):
+        with (
+            patch("src.ui.st.set_page_config") as set_page_config,
+            patch("src.ui.st.title"),
+            patch("src.ui.st.markdown"),
+        ):
+            show_page_header()
+
+        self.assertEqual(
+            set_page_config.call_args.kwargs["initial_sidebar_state"],
+            "collapsed",
+        )
 
 
 if __name__ == "__main__":

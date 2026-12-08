@@ -19,6 +19,7 @@ def show_page_header() -> None:
         page_title=PAGE_TITLE,
         page_icon=PAGE_ICON,
         layout="wide",
+        initial_sidebar_state="collapsed",
     )
     st.title(f"{PAGE_ICON} {PAGE_TITLE}")
     st.markdown(
@@ -91,7 +92,6 @@ def render_chat(
                 {"role": "user", "content": user_query}
             )
             st.session_state.pending_query = user_query
-            st.session_state.rag_processing = True
             st.rerun()
         return
 
@@ -128,7 +128,6 @@ def render_chat(
             st.session_state.rag_error = (
                 f"Request failed ({type(exc).__name__}): {exc}"
             )
-            st.session_state.rag_processing = False
             del st.session_state.pending_query
             st.rerun()
 
@@ -146,6 +145,5 @@ def render_chat(
     if debug_trace:
         assistant_message["debug"] = dict(debug_trace)
     st.session_state.messages.append(assistant_message)
-    st.session_state.rag_processing = False
     del st.session_state.pending_query
     st.rerun()

@@ -5,52 +5,42 @@ from unittest.mock import patch
 
 from qdrant_client.http.exceptions import ApiException
 
-from src.sidebar import _get_collection_options
+from src.sidebar import _show_retrieval_source_selector
 from src.ui_debug import render_index_vectors
 
 
-class SidebarCollectionOptionsTests(unittest.TestCase):
-    def test_locked_controls_reuse_selected_collection_without_qdrant_request(self):
-        credentials = SimpleNamespace(api_key="test-key")
-        session_state = {"bge_collection": "selected-collection"}
+class SidebarRetrievalDefaultTests(unittest.TestCase):
+    def test_bge_is_selected_by_default(self):
+        session_state = {}
 
         with (
             patch("src.sidebar.st.session_state", session_state),
-            patch("src.sidebar.list_compatible_collections") as list_collections,
+            patch("src.sidebar.st.sidebar", return_value=nullcontext()),
+            patch("src.sidebar.st.selectbox", return_value="bge") as selectbox,
         ):
-            options = _get_collection_options(
-                credentials,
-                retrieval_source="bge",
-                dimensions=1024,
-                default_collection="default",
-                disabled=True,
+            selected = _show_retrieval_source_selector(
+                bge_backend="remote",
             )
 
-        self.assertEqual(options, ["selected-collection"])
-        list_collections.assert_not_called()
+        self.assertEqual(selected, "bge")
+        self.assertEqual(session_state["retrieval_source"], "bge")
+        self.assertEqual(selectbox.call_args.kwargs["options"], ("bge", "pdf"))
 
-    def test_enabled_controls_refresh_compatible_collections(self):
-        credentials = SimpleNamespace(api_key="test-key")
-        with patch(
-            "src.sidebar.list_compatible_collections",
-            return_value=["default"],
-        ) as list_collections:
-            options = _get_collection_options(
-                credentials,
-                retrieval_source="pdf",
-                dimensions=3072,
-                default_collection="default",
-                include_missing_default=True,
-                disabled=False,
+    def test_existing_pdf_selection_is_preserved(self):
+        session_state = {"retrieval_source": "pdf"}
+
+        with (
+            patch("src.sidebar.st.session_state", session_state),
+            patch("src.sidebar.st.sidebar", return_value=nullcontext()),
+            patch("src.sidebar.st.selectbox", return_value="pdf") as selectbox,
+        ):
+            selected = _show_retrieval_source_selector(
+                bge_backend="remote",
             )
 
-        self.assertEqual(options, ["default"])
-        list_collections.assert_called_once_with(
-            credentials,
-            3072,
-            default_collection="default",
-            include_missing_default=True,
-        )
+        self.assertEqual(selected, "pdf")
+        self.assertEqual(session_state["retrieval_source"], "pdf")
+        self.assertEqual(selectbox.call_args.kwargs["options"], ("bge", "pdf"))
 
 
 class DebugVectorRenderingTests(unittest.TestCase):

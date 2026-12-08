@@ -147,7 +147,7 @@ def _confirm_retrieval_initialization(
         )
     else:
         st.info(
-            "Confirm to initialize the embeddings retrieval. "
+            "Open the sidebar and confirm to initialize the embeddings retrieval. "
             "No query is embedded until you submit a question."
         )
     if sidebar.initialization_button_slot.button(

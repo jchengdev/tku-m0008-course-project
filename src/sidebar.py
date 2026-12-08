@@ -20,6 +20,7 @@ from src.config import (
     QDRANT_COLLECTION,
 )
 from src.retrieval.collections import (
+    CollectionSummary,
     get_collection_summary,
     list_compatible_collections,
 )
@@ -38,7 +39,33 @@ class SidebarSettings:
     initialization_button_slot: DeltaGenerator
 
 
-def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_compatible_collections(
+    api_key: str,
+    dimensions: int,
+    default_collection: str,
+    include_missing_default: bool = False,
+) -> list[str]:
+    return list_compatible_collections(
+        QdrantCloudCredentials(api_key),
+        dimensions,
+        default_collection=default_collection,
+        include_missing_default=include_missing_default,
+    )
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+def _cached_collection_summary(
+    api_key: str,
+    collection_name: str,
+) -> CollectionSummary | None:
+    return get_collection_summary(
+        QdrantCloudCredentials(api_key),
+        collection_name,
+    )
+
+
+def render_sidebar() -> SidebarSettings:
     """Render the sidebar controls and return the selected app settings."""
     bge_config_error = None
     try:
@@ -50,8 +77,7 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
     retrieval_source = _show_retrieval_source_selector(
         bge_backend=(
             bge_embedding_config.backend if bge_embedding_config else "local"
-        ),
-        disabled=disabled,
+        )
     )
     if retrieval_source == "bge" and bge_config_error is not None:
         st.error(f"Invalid BGE-M3 embedding configuration: {bge_config_error}")
@@ -68,12 +94,10 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
         st.stop()
 
     if retrieval_source == "bge":
-        collection_names = _get_collection_options(
-            qdrant_credentials,
-            retrieval_source="bge",
-            dimensions=BGE_EMBEDDING_DIMENSIONS,
-            default_collection=BGE_COLLECTION,
-            disabled=disabled,
+        collection_names = _cached_compatible_collections(
+            qdrant_credentials.api_key,
+            BGE_EMBEDDING_DIMENSIONS,
+            BGE_COLLECTION,
         )
         if not collection_names:
             st.info(
@@ -86,40 +110,36 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             retrieval_source="bge",
             default_collection=BGE_COLLECTION,
             dimensions=BGE_EMBEDDING_DIMENSIONS,
-            disabled=disabled,
         )
         initialization_button_slot = _show_initialization_button_slot()
-        chat_model = _show_model_selector(disabled=disabled)
+        chat_model = _show_model_selector()
         _show_document_inventory(
             retrieval_source,
             bge_embedding_config,
         )
     else:
-        collection_names = _get_collection_options(
-            qdrant_credentials,
-            retrieval_source="pdf",
-            dimensions=EMBEDDING_DIMENSIONS,
-            default_collection=QDRANT_COLLECTION,
-            include_missing_default=True,
-            disabled=disabled,
+        collection_names = _cached_compatible_collections(
+            qdrant_credentials.api_key,
+            EMBEDDING_DIMENSIONS,
+            QDRANT_COLLECTION,
+            True,
         )
         collection_name = _show_collection_selector(
             collection_names,
             retrieval_source="pdf",
             default_collection=QDRANT_COLLECTION,
             dimensions=EMBEDDING_DIMENSIONS,
-            disabled=disabled,
         )
         initialization_button_slot = _show_initialization_button_slot()
-        chat_model = _show_model_selector(disabled=disabled)
+        chat_model = _show_model_selector()
         _show_document_inventory(
             retrieval_source,
         )
 
-    if st.session_state.get("debug_mode", False) and not disabled:
+    if st.session_state.get("debug_mode", False):
         _show_collection_summary(qdrant_credentials, collection_name)
 
-    debug_mode = _show_debug_toggle(disabled=disabled)
+    debug_mode = _show_debug_toggle()
     return SidebarSettings(
         api_key=api_key,
         qdrant_credentials=qdrant_credentials,
@@ -132,45 +152,25 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
     )
 
 
-def _get_collection_options(
-    qdrant_credentials: QdrantCloudCredentials,
-    *,
-    retrieval_source: str,
-    dimensions: int,
-    default_collection: str,
-    disabled: bool,
-    include_missing_default: bool = False,
-) -> list[str]:
-    """Reuse the selected collection while controls are locked for a request."""
-    selected_collection = st.session_state.get(f"{retrieval_source}_collection")
-    if disabled and selected_collection:
-        return [selected_collection]
-
-    return list_compatible_collections(
-        qdrant_credentials,
-        dimensions,
-        default_collection=default_collection,
-        include_missing_default=include_missing_default,
-    )
-
-
 def _show_retrieval_source_selector(
     *,
     bge_backend: str,
-    disabled: bool = False,
 ) -> str:
     """Choose between the PDF/Gemini and crawled/BGE-M3 indexes."""
+    options = ("bge", "pdf")
+    if st.session_state.get("retrieval_source") not in options:
+        st.session_state["retrieval_source"] = "bge"
+
     with st.sidebar:
         return st.selectbox(
             "Retrieval index",
-            options=("pdf", "bge"),
+            options=options,
             format_func=lambda source: (
                 "Local PDFs · Gemini embeddings"
                 if source == "pdf"
                 else f"Crawled records · BGE-M3 ({bge_backend})"
             ),
             key="retrieval_source",
-            disabled=disabled,
             help=(
                 "Choose which indexed collection and embedding model to use "
                 "for retrieval."
@@ -184,7 +184,6 @@ def _show_collection_selector(
     retrieval_source: str,
     default_collection: str,
     dimensions: int,
-    disabled: bool = False,
 ) -> str:
     """Select a compatible collection, defaulting to the route's index."""
     if not collections:
@@ -202,7 +201,6 @@ def _show_collection_selector(
             options=collections,
             index=collections.index(st.session_state[key]),
             key=key,
-            disabled=disabled,
             help=(
                 f"Only collections with an unnamed {dimensions}-dimensional "
                 "cosine vector are listed. The collection must also use the "
@@ -242,8 +240,8 @@ def _show_collection_summary(
     collection_name: str,
 ) -> None:
     """Display compact vector and index statistics below the collection picker."""
-    collection_summary = get_collection_summary(
-        qdrant_credentials,
+    collection_summary = _cached_collection_summary(
+        qdrant_credentials.api_key,
         collection_name,
     )
     with st.sidebar:
@@ -274,7 +272,7 @@ def _show_collection_summary(
         )
 
 
-def _show_model_selector(*, disabled: bool = False) -> str:
+def _show_model_selector() -> str:
     """Select the Gemini chat model used for new responses."""
     labels = {
         "gemini-3.1-pro-preview": "Gemini 3.1 Pro (Preview)",
@@ -289,7 +287,6 @@ def _show_model_selector(*, disabled: bool = False) -> str:
                 model, model.replace("-", " ").title()
             ),
             key="chat_model",
-            disabled=disabled,
             help="Choose the Gemini model used to generate answers. Availability and quotas depend on your API project.",
         )
 
@@ -300,7 +297,7 @@ def _show_initialization_button_slot() -> DeltaGenerator:
         return st.empty()
 
 
-def _show_debug_toggle(*, disabled: bool = False) -> bool:
+def _show_debug_toggle() -> bool:
     """Show the opt-in debug toggle and explain its behavior."""
     with st.sidebar:
         st.divider()
@@ -308,11 +305,9 @@ def _show_debug_toggle(*, disabled: bool = False) -> bool:
             "Debug mode",
             value=False,
             key="debug_mode",
-            disabled=disabled,
             help=(
                 "Show embedding vectors, retrieved chunks, model prompts, "
-                "responses, and timings. Debug mode is locked while retrieval "
-                "resources or a response are being processed."
+                "responses, and timings."
             ),
         )
         if debug_mode:
