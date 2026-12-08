@@ -67,6 +67,12 @@ def _cached_collection_summary(
 
 def render_sidebar() -> SidebarSettings:
     """Render the sidebar controls and return the selected app settings."""
+    with st.sidebar:
+        st.warning(
+            "Avoid changing sidebar settings while retrieval is initializing "
+            "or a response is processing."
+        )
+
     bge_config_error = None
     try:
         bge_embedding_config = resolve_bge_embedding_config()
