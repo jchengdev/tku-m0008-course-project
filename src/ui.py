@@ -74,28 +74,31 @@ def render_chat(
     if error_message := st.session_state.pop("rag_error", None):
         st.error(error_message)
 
-    for message in st.session_state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-            if debug_mode and message.get("debug"):
-                render_debug_trace(message["debug"])
-
-    if debug_mode:
-        render_index_vectors(rag_system)
-
     pending_query = st.session_state.get("pending_query")
+    submitted_query = False
     if pending_query is None:
         user_query = st.chat_input(
             "Ask about Taiwan NHI, ARC, health exams, or student procedures..."
         )
-        if not user_query:
-            return
+        if user_query:
+            st.session_state.messages.append(
+                {"role": "user", "content": user_query}
+            )
+            st.session_state.pending_query = user_query
+            pending_query = user_query
+            submitted_query = True
 
-        st.session_state.messages.append({"role": "user", "content": user_query})
-        st.session_state.pending_query = user_query
-        with st.chat_message("user"):
-            st.markdown(user_query)
-        pending_query = user_query
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if debug_mode and not submitted_query and message.get("debug"):
+                render_debug_trace(message["debug"])
+
+    if debug_mode and not submitted_query:
+        render_index_vectors(rag_system)
+
+    if pending_query is None:
+        return
 
     user_query = pending_query
     with st.chat_message("assistant"):

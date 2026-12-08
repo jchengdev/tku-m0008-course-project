@@ -33,7 +33,15 @@ class ChatRequestStateTests(unittest.TestCase):
     def test_submitted_prompt_renders_before_rag_processing(self):
         prompt = "Where can I find the application form?"
         events = []
-        session_state = SessionState(messages=[])
+        session_state = SessionState(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": "Previous answer",
+                    "debug": {"trace": "large previous trace"},
+                }
+            ]
+        )
         rag_system = Mock()
 
         def fail_after_prompt_is_rendered(*_args, **_kwargs):
@@ -58,16 +66,20 @@ class ChatRequestStateTests(unittest.TestCase):
             ),
             patch("src.ui.st.status", return_value=Mock()),
             patch("src.ui.st.empty", return_value=Mock()),
+            patch("src.ui.render_debug_trace") as render_debug_trace,
+            patch("src.ui.render_index_vectors") as render_index_vectors,
             patch("src.ui.st.rerun", side_effect=StopAfterRerun),
             self.assertRaises(StopAfterRerun),
         ):
-            render_chat(rag_system)
+            render_chat(rag_system, debug_mode=True)
 
         self.assertLess(events.index(f"markdown:{prompt}"), events.index("rag"))
         self.assertEqual(
-            session_state.messages[0],
+            session_state.messages[-1],
             {"role": "user", "content": prompt},
         )
+        render_debug_trace.assert_not_called()
+        render_index_vectors.assert_not_called()
         self.assertNotIn("pending_query", session_state)
         self.assertIn("Embedding failed", session_state.rag_error)
 
