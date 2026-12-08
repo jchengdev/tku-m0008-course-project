@@ -21,6 +21,30 @@ def show_page_header() -> None:
         layout="wide",
         initial_sidebar_state="collapsed",
     )
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stChatInput"] > div:focus-within {
+            border-color: #4A90E2 !important;
+            box-shadow: 0 0 0 1px #4A90E2 !important;
+        }
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {
+            background-color: #E98A15;
+            border-color: #E98A15;
+            color: white;
+        }
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"]:hover {
+            background-color: #C96F00;
+            border-color: #C96F00;
+            color: white;
+        }
+        section[data-testid="stSidebar"] label:has(input[aria-label="Debug mode"]:checked) > div:first-of-type {
+            background-color: #008C95 !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     st.title(f"{PAGE_ICON} {PAGE_TITLE}")
     st.markdown(
         "Ask questions about **National Health Insurance (NHI)**, **ARC**, **health checkups**, "
