@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from threading import Lock
 
 import streamlit as st
 from google.genai.errors import APIError
@@ -12,7 +13,29 @@ from src.sidebar import SidebarSettings
 from src.ui import show_missing_index_message
 
 
-def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
+class _InitializationRegistry:
+    def __init__(self) -> None:
+        self._initialized: set[tuple[str, tuple]] = set()
+        self._lock = Lock()
+
+    def contains(self, browser_id: str, initialization_key: tuple) -> bool:
+        with self._lock:
+            return (browser_id, initialization_key) in self._initialized
+
+    def add(self, browser_id: str, initialization_key: tuple) -> None:
+        with self._lock:
+            self._initialized.add((browser_id, initialization_key))
+
+
+@st.cache_resource
+def _get_initialization_registry() -> _InitializationRegistry:
+    return _InitializationRegistry()
+
+
+def initialize_selected_rag(
+    sidebar: SidebarSettings,
+    browser_id: str | None = None,
+) -> RAGSystem | None:
     """Confirm and initialize the selected retrieval resources."""
     if sidebar.retrieval_source == "bge":
         if sidebar.bge_embedding_config is None:
@@ -28,6 +51,7 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
         if not _is_initialization_confirmed(
             sidebar.retrieval_source,
             initialization_key,
+            browser_id,
         ):
             try:
                 point_count = get_collection_count(
@@ -52,6 +76,7 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
     _confirm_retrieval_initialization(
         sidebar,
         initialization_key,
+        browser_id,
     )
 
     initialization_status = None
@@ -105,6 +130,8 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
             sidebar.collection_name,
         )
         return None
+    if browser_id is not None:
+        _get_initialization_registry().add(browser_id, initialization_key)
     return rag_system
 
 
@@ -121,10 +148,12 @@ def _reset_chat_for_changed_index(selected_index: tuple[str, str]) -> None:
 def _confirm_retrieval_initialization(
     sidebar: SidebarSettings,
     initialization_key: tuple,
+    browser_id: str | None = None,
 ) -> None:
     confirmed = _is_initialization_confirmed(
         sidebar.retrieval_source,
         initialization_key,
+        browser_id,
     )
     initialization_in_progress = st.session_state.get(
         "retrieval_initialization_in_progress",
@@ -168,7 +197,13 @@ def _confirm_retrieval_initialization(
 def _is_initialization_confirmed(
     retrieval_source: str,
     initialization_key: tuple,
+    browser_id: str | None = None,
 ) -> bool:
+    if (
+        browser_id is not None
+        and _get_initialization_registry().contains(browser_id, initialization_key)
+    ):
+        return True
     confirmed_key = st.session_state.get("confirmed_retrieval_initialization_key")
     if confirmed_key == initialization_key:
         return True

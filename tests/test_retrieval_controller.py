@@ -5,7 +5,11 @@ from unittest.mock import patch
 
 from qdrant_client.http.exceptions import ApiException
 
-from src.retrieval.controller import initialize_selected_rag
+from src.retrieval.controller import (
+    _InitializationRegistry,
+    _is_initialization_confirmed,
+    initialize_selected_rag,
+)
 
 
 class StopBeforeInitialization(Exception):
@@ -162,7 +166,7 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
             bge_embedding_config=None,
             debug_mode=False,
             initialization_button_slot=SimpleNamespace(
-                button=lambda *args, **kwargs: None
+                button=unittest.mock.Mock()
             ),
         )
         session_state = SessionState(
@@ -198,6 +202,103 @@ class PDFInitializationConfirmationTests(unittest.TestCase):
 
 
 class BGEInitializationStateTests(unittest.TestCase):
+    def test_successful_initialization_is_remembered_for_browser(self):
+        registry = _InitializationRegistry()
+        browser_id = "browser-one"
+        rag_system = object()
+        sidebar = SimpleNamespace(
+            retrieval_source="bge",
+            collection_name="bge-test-collection",
+            qdrant_credentials=SimpleNamespace(api_key="test-key"),
+            bge_embedding_config=SimpleNamespace(
+                backend="remote",
+                endpoint_url="https://example.test",
+                api_key="test-token",
+            ),
+            debug_mode=False,
+            initialization_button_slot=SimpleNamespace(button=unittest.mock.Mock()),
+        )
+        initialization_key = (
+            "bge",
+            "bge-test-collection",
+            "remote",
+            "https://example.test",
+        )
+        session_state = SessionState(
+            active_retrieval_index=("bge", "bge-test-collection"),
+            confirmed_retrieval_initialization_key=initialization_key,
+        )
+
+        with (
+            patch("src.retrieval.controller.st.session_state", session_state),
+            patch("src.retrieval.controller._get_initialization_registry", return_value=registry),
+            patch(
+                "src.retrieval.controller._build_rag_system",
+                return_value=(rag_system, ["bge-test-collection"]),
+            ) as build_rag_system,
+            patch(
+                "src.retrieval.controller.st.spinner",
+                return_value=nullcontext(),
+            ),
+        ):
+            result = initialize_selected_rag(sidebar, browser_id)
+
+        self.assertIs(result, rag_system)
+        build_rag_system.assert_called_once()
+        self.assertTrue(registry.contains(browser_id, initialization_key))
+
+        other_tab_state = SessionState()
+        other_tab_button = unittest.mock.Mock()
+        sidebar.initialization_button_slot.button = other_tab_button
+        with (
+            patch("src.retrieval.controller.st.session_state", other_tab_state),
+            patch("src.retrieval.controller._get_initialization_registry", return_value=registry),
+            patch(
+                "src.retrieval.controller._build_rag_system",
+                return_value=(rag_system, ["bge-test-collection"]),
+            ),
+            patch(
+                "src.retrieval.controller.get_collection_count"
+            ) as collection_count,
+            patch(
+                "src.retrieval.controller.st.spinner",
+                return_value=nullcontext(),
+            ),
+        ):
+            other_tab_result = initialize_selected_rag(sidebar, browser_id)
+
+        self.assertIs(other_tab_result, rag_system)
+        collection_count.assert_not_called()
+        other_tab_button.assert_not_called()
+
+    def test_browser_registry_confirmation_is_shared_only_by_same_browser(self):
+        registry = _InitializationRegistry()
+        browser_id = "browser-one"
+        initialization_key = ("bge", "collection", "remote", "https://example.test")
+        registry.add(browser_id, initialization_key)
+
+        with (
+            patch("src.retrieval.controller._get_initialization_registry", return_value=registry),
+            patch(
+                "src.retrieval.controller.st.session_state",
+                SessionState(),
+            ),
+        ):
+            self.assertTrue(
+                _is_initialization_confirmed(
+                    "bge",
+                    initialization_key,
+                    browser_id,
+                )
+            )
+            self.assertFalse(
+                _is_initialization_confirmed(
+                    "bge",
+                    initialization_key,
+                    "browser-two",
+                )
+            )
+
     def test_collection_growth_does_not_block_a_pending_prompt(self):
         rag_system = object()
         sidebar = SimpleNamespace(

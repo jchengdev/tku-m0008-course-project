@@ -203,6 +203,10 @@ The collection selector filters by vector dimensions and cosine distance. In
 Debug mode, the sidebar also shows point/index statistics. Run one app instance
 while initially indexing a collection.
 
+Initialization confirmation is remembered for that browser and selected
+index while the app process is running, across tabs and page reloads. A server
+restart or cleared browser storage requires confirmation again.
+
 ### BGE-M3 ingestion
 
 The separate `ingestion/` app indexes crawled JSONL records into Qdrant. From
