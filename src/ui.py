@@ -85,15 +85,17 @@ def render_chat(
 
     pending_query = st.session_state.get("pending_query")
     if pending_query is None:
-        if user_query := st.chat_input(
+        user_query = st.chat_input(
             "Ask about Taiwan NHI, ARC, health exams, or student procedures..."
-        ):
-            st.session_state.messages.append(
-                {"role": "user", "content": user_query}
-            )
-            st.session_state.pending_query = user_query
-            st.rerun()
-        return
+        )
+        if not user_query:
+            return
+
+        st.session_state.messages.append({"role": "user", "content": user_query})
+        st.session_state.pending_query = user_query
+        with st.chat_message("user"):
+            st.markdown(user_query)
+        pending_query = user_query
 
     user_query = pending_query
     with st.chat_message("assistant"):

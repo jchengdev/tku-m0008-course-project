@@ -30,6 +30,47 @@ class SessionState(dict):
 
 
 class ChatRequestStateTests(unittest.TestCase):
+    def test_submitted_prompt_renders_before_rag_processing(self):
+        prompt = "Where can I find the application form?"
+        events = []
+        session_state = SessionState(messages=[])
+        rag_system = Mock()
+
+        def fail_after_prompt_is_rendered(*_args, **_kwargs):
+            self.assertIn(f"markdown:{prompt}", events)
+            events.append("rag")
+            raise RuntimeError("Embedding failed")
+
+        rag_system.answer_question.side_effect = fail_after_prompt_is_rendered
+
+        with (
+            patch("src.ui.st.session_state", session_state),
+            patch("src.ui.st.chat_input", return_value=prompt),
+            patch(
+                "src.ui.st.chat_message",
+                side_effect=lambda role: (
+                    events.append(f"chat:{role}") or nullcontext()
+                ),
+            ),
+            patch(
+                "src.ui.st.markdown",
+                side_effect=lambda content: events.append(f"markdown:{content}"),
+            ),
+            patch("src.ui.st.status", return_value=Mock()),
+            patch("src.ui.st.empty", return_value=Mock()),
+            patch("src.ui.st.rerun", side_effect=StopAfterRerun),
+            self.assertRaises(StopAfterRerun),
+        ):
+            render_chat(rag_system)
+
+        self.assertLess(events.index(f"markdown:{prompt}"), events.index("rag"))
+        self.assertEqual(
+            session_state.messages[0],
+            {"role": "user", "content": prompt},
+        )
+        self.assertNotIn("pending_query", session_state)
+        self.assertIn("Embedding failed", session_state.rag_error)
+
     def test_backend_errors_clear_pending_request_state(self):
         backend_errors = (
             APIError(503, {"message": "Gemini unavailable"}),
