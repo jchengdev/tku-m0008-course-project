@@ -68,10 +68,12 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
         st.stop()
 
     if retrieval_source == "bge":
-        collection_names = list_compatible_collections(
+        collection_names = _get_collection_options(
             qdrant_credentials,
-            BGE_EMBEDDING_DIMENSIONS,
+            retrieval_source="bge",
+            dimensions=BGE_EMBEDDING_DIMENSIONS,
             default_collection=BGE_COLLECTION,
+            disabled=disabled,
         )
         if not collection_names:
             st.info(
@@ -93,11 +95,13 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             bge_embedding_config,
         )
     else:
-        collection_names = list_compatible_collections(
+        collection_names = _get_collection_options(
             qdrant_credentials,
-            EMBEDDING_DIMENSIONS,
+            retrieval_source="pdf",
+            dimensions=EMBEDDING_DIMENSIONS,
             default_collection=QDRANT_COLLECTION,
             include_missing_default=True,
+            disabled=disabled,
         )
         collection_name = _show_collection_selector(
             collection_names,
@@ -112,7 +116,7 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
             retrieval_source,
         )
 
-    if st.session_state.get("debug_mode", False):
+    if st.session_state.get("debug_mode", False) and not disabled:
         _show_collection_summary(qdrant_credentials, collection_name)
 
     debug_mode = _show_debug_toggle(disabled=disabled)
@@ -125,6 +129,28 @@ def render_sidebar(*, disabled: bool = False) -> SidebarSettings:
         chat_model=chat_model,
         debug_mode=debug_mode,
         initialization_button_slot=initialization_button_slot,
+    )
+
+
+def _get_collection_options(
+    qdrant_credentials: QdrantCloudCredentials,
+    *,
+    retrieval_source: str,
+    dimensions: int,
+    default_collection: str,
+    disabled: bool,
+    include_missing_default: bool = False,
+) -> list[str]:
+    """Reuse the selected collection while controls are locked for a request."""
+    selected_collection = st.session_state.get(f"{retrieval_source}_collection")
+    if disabled and selected_collection:
+        return [selected_collection]
+
+    return list_compatible_collections(
+        qdrant_credentials,
+        dimensions,
+        default_collection=default_collection,
+        include_missing_default=include_missing_default,
     )
 
 

@@ -1,4 +1,6 @@
 import streamlit as st
+from google.genai.errors import APIError
+from qdrant_client.http.exceptions import ApiException
 
 from src.config import (
     BGE_COLLECTION,
@@ -117,7 +119,7 @@ def render_chat(
                 token_callback=show_token,
                 request_callback=show_gemini_request if debug_mode else None,
             )
-        except (RuntimeError, ValueError, OSError) as exc:
+        except (APIError, ApiException, RuntimeError, ValueError, OSError) as exc:
             status.update(
                 label="The request failed.",
                 state="error",

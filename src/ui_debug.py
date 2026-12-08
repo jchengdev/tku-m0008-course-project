@@ -1,6 +1,7 @@
 from typing import Any
 
 import streamlit as st
+from qdrant_client.http.exceptions import ApiException
 
 from src.rag import RAGSystem
 from src.rag_debug import RAGDebugTrace, get_index_debug_samples
@@ -62,7 +63,11 @@ def render_debug_trace(trace: RAGDebugTrace) -> None:
 def render_index_vectors(rag_system: RAGSystem) -> None:
     """Display a small sample of vectors currently stored in Qdrant."""
     with st.expander("Qdrant stored-vector samples (randomized)"):
-        samples = get_index_debug_samples(rag_system.vectorstore)
+        try:
+            samples = get_index_debug_samples(rag_system.vectorstore)
+        except ApiException as exc:
+            st.error(f"Unable to load randomized Qdrant samples: {exc}")
+            return
         if not samples:
             st.info("Qdrant does not currently contain any indexed chunks.")
             return

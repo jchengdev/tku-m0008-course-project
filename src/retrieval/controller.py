@@ -1,6 +1,8 @@
 from collections.abc import Callable
 
 import streamlit as st
+from google.genai.errors import APIError
+from qdrant_client.http.exceptions import ApiException
 
 from src.rag import RAGSystem
 from src.retrieval.collections import get_collection_count
@@ -15,22 +17,29 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
     if sidebar.retrieval_source == "bge":
         if sidebar.bge_embedding_config is None:
             raise ValueError("BGE embedding settings are required.")
-        point_count = get_collection_count(
-            sidebar.qdrant_credentials,
-            sidebar.collection_name,
-        )
-        if point_count == 0:
-            show_missing_index_message("bge", sidebar.collection_name)
-            st.stop()
-        file_signature = ((sidebar.collection_name, point_count, 0),)
-        selected_index = ("bge", sidebar.collection_name)
         initialization_key = (
             "bge",
             sidebar.collection_name,
-            point_count,
             sidebar.bge_embedding_config.backend,
             sidebar.bge_embedding_config.endpoint_url,
         )
+        file_signature = ()
+        selected_index = ("bge", sidebar.collection_name)
+        if not _is_initialization_confirmed(
+            sidebar.retrieval_source,
+            initialization_key,
+        ):
+            try:
+                point_count = get_collection_count(
+                    sidebar.qdrant_credentials,
+                    sidebar.collection_name,
+                )
+            except ApiException as exc:
+                st.error(f"Unable to check the selected Qdrant collection: {exc}")
+                st.stop()
+            if point_count == 0:
+                show_missing_index_message("bge", sidebar.collection_name)
+                st.stop()
     else:
         file_signature = get_pdf_file_signature()
         if not file_signature:
@@ -71,7 +80,7 @@ def initialize_selected_rag(sidebar: SidebarSettings) -> RAGSystem | None:
                 rag_system, _ = _build_rag_system(sidebar, file_signature)
         else:
             rag_system, _ = _build_rag_system(sidebar, file_signature)
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (APIError, ApiException, OSError, RuntimeError, ValueError) as exc:
         st.session_state.retrieval_initialization_in_progress = False
         if initialization_status is not None:
             initialization_status.update(
@@ -113,9 +122,9 @@ def _confirm_retrieval_initialization(
     sidebar: SidebarSettings,
     initialization_key: tuple,
 ) -> None:
-    confirmed = (
-        st.session_state.get("confirmed_retrieval_initialization_key")
-        == initialization_key
+    confirmed = _is_initialization_confirmed(
+        sidebar.retrieval_source,
+        initialization_key,
     )
     initialization_in_progress = st.session_state.get(
         "retrieval_initialization_in_progress",
@@ -131,16 +140,22 @@ def _confirm_retrieval_initialization(
             )
         return
 
-    st.info(
-        "Confirm to initialize the embeddings retrieval. "
-        "No query is embedded until you submit a question."
-    )
+    if st.session_state.get("pending_query") is not None:
+        st.info(
+            "The selected index needs initialization before your pending "
+            "question can be processed."
+        )
+    else:
+        st.info(
+            "Confirm to initialize the embeddings retrieval. "
+            "No query is embedded until you submit a question."
+        )
     if sidebar.initialization_button_slot.button(
         "Initialize retrieval",
         type="primary",
-        disabled=(
-            st.session_state.get("rag_processing", False)
-            or st.session_state.get("retrieval_initialization_in_progress", False)
+        disabled=st.session_state.get(
+            "retrieval_initialization_in_progress",
+            False,
         ),
         key="initialize_retrieval",
     ):
@@ -148,6 +163,22 @@ def _confirm_retrieval_initialization(
         st.session_state.retrieval_initialization_in_progress = True
         st.rerun()
     st.stop()
+
+
+def _is_initialization_confirmed(
+    retrieval_source: str,
+    initialization_key: tuple,
+) -> bool:
+    confirmed_key = st.session_state.get("confirmed_retrieval_initialization_key")
+    if confirmed_key == initialization_key:
+        return True
+    return (
+        retrieval_source == "bge"
+        and isinstance(confirmed_key, tuple)
+        and len(confirmed_key) == 5
+        and confirmed_key[:2] == initialization_key[:2]
+        and confirmed_key[3:] == initialization_key[2:]
+    )
 
 
 def _build_rag_system(
