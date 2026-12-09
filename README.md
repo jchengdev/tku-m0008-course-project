@@ -7,6 +7,10 @@ A RAG-based AI assistant designed to provide accurate, context-grounded informat
 ```text
 tku-m0008-course-project/
 │
+├── docs/
+│   ├── high-level-architecture.md # Main components and retrieval modes
+│   ├── network-architecture.md    # External services and network flows
+│   └── user-flows.md              # High-level index preparation and question flows
 ├── .devcontainer/
 │   └── devcontainer.json  # VS Code development container configuration
 ├── .streamlit/
