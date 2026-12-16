@@ -1,0 +1,509 @@
+# Course Project Report — Draft
+
+## Taiwan International Student Healthcare and Administrative Document Explainer
+
+| Report information | Details |
+|---|---|
+| Course | M0008 — [PENDING: course title] |
+| Project / group | [PENDING: final project title and group number] |
+| Authors | [PENDING: names and contributions as required] |
+| Instructor | [PENDING] |
+| Submission date | [PENDING] |
+| Version / status | Working draft — results and references pending |
+
+> **Draft notice:** This document combines implementation details found in the
+> repository with a proposed evaluation plan. Bracketed items, empty tables,
+> illustrative examples, and planned methods are not evidence of completed
+> experiments. Replace them with verified information before submission.
+
+## Abstract
+
+> **PENDING — Write after completing the evaluation.** In approximately
+> [PENDING: word count] words, summarize the problem, intended users, approach,
+> evaluation, principal findings, and limitations. Do not claim improvements in
+> accuracy, comprehension, cost, or usability until they have been measured.
+
+**Keywords:** retrieval-augmented generation; Taiwan; international students;
+administrative information; healthcare information; document question answering.
+
+## 1. Introduction and Project Evolution
+
+International students in Taiwan may need to consult official information
+about healthcare, National Health Insurance (NHI), residency, and other
+administrative procedures. Finding and interpreting relevant information can
+require navigating multiple documents or websites. A question-answering
+interface may help users locate and understand relevant source material, while
+keeping the original documents available for verification.
+
+The project's preliminary presentation framed the problem as a *Healthcare
+Document Explainer*, emphasizing the difficulty of understanding healthcare
+information and identifying user comprehension and accuracy as success
+metrics. The implemented project extends that initial focus to Taiwanese
+administrative documents as well. The final report should explain this scope
+evolution rather than imply that all objectives were fixed from the beginning.
+
+The system uses retrieval-augmented generation (RAG): a question is used to
+retrieve relevant document passages, which are supplied to a language model
+when generating an answer. The current implementation supports a local-PDF
+retrieval path and a separate path for previously crawled records.
+
+> **PENDING:** Add the team's final problem statement, intended audience,
+> project timeline, and a concise statement of contributions. Verify any
+> factual example against a current official source before using it.
+
+## 2. Motivation and Objectives
+
+### 2.1 Problem and intended users
+
+The project is intended to make official healthcare and administrative
+information easier to explore through natural-language questions. A key design
+goal is to connect answers to source documents so that users can inspect the
+supporting material. The system is an information aid, not a substitute for an
+official decision, professional advice, or a user's own source verification.
+
+> **PENDING:** Provide evidence for the stated user problem, define the
+> intended user group and languages, and describe at least one realistic
+> healthcare task and one administrative task.
+
+### 2.2 Why use an LLM and RAG?
+
+A language model can generate a natural-language response to a question.
+Retrieval provides document context for that response, making it possible to
+ask the model to answer using selected sources rather than relying solely on
+its prior knowledge. Retrieval does not guarantee that the selected passages
+are correct or complete, nor that the model will faithfully use them.
+
+> **PENDING:** Support the explanation with appropriate references, and
+> explain why this approach was selected over alternatives considered by the
+> team. Distinguish intended behavior from experimentally demonstrated
+> behavior.
+
+### 2.3 Objectives and requirements
+
+| Objective / requirement | How it will be assessed | Status |
+|---|---|---|
+| Provide answers grounded in indexed sources | Answer correctness and grounding review | [PENDING] |
+| Help users find supporting sources | Citation presence, validity, relevance, and support | [PENDING] |
+| Support understanding of official information | Comprehension questions, if a user study is feasible | [PENDING] |
+| Provide a usable question-answering interface | Task observations and, if feasible, SUS | [PENDING] |
+| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | [PENDING] |
+
+The preliminary presentation identified accuracy and user comprehension as
+success metrics. For the final evaluation, comprehension should be treated as
+distinct from interface usability and task completion time.
+
+## 3. Data and Methodology
+
+### 3.1 Source selection and collection
+
+The preliminary presentation considered public official information, including
+healthcare and legal information. The final corpus and collection process must
+be documented explicitly. Public availability alone does not establish that
+every form of collection or reuse is permitted.
+
+| Source / organization | Topics and format | Selection rationale | Collection and reuse checks | Accessed / last checked |
+|---|---|---|---|---|
+| [PENDING: official source and URL] | [PENDING] | [PENDING] | [PENDING: terms, applicable policy, robots.txt where relevant] | [PENDING] |
+| [PENDING: official source and URL] | [PENDING] | [PENDING] | [PENDING] | [PENDING] |
+
+> **PENDING:** Describe who collected each dataset, the collection dates,
+> languages, inclusion and exclusion criteria, refresh policy, and any source
+> access or reuse restrictions. Distinguish a source shown in the midterm from
+> a source actually included in the final corpus. The separate Ingestor reads
+> already-crawled JSONL; it does not itself crawl websites.
+
+### 3.2 Source preparation and indexing
+
+The application provides two retrieval paths:
+
+| | Files Mode | Ingestor Mode |
+|---|---|---|
+| Input | Local PDF files | Previously crawled JSONL records |
+| Preparation | Extract PDF pages and split text into chunks | Validate and split selected records in the separate Ingestor |
+| Document embeddings | Google Gemini embedding model | BGE-M3, generated by the Ingestor |
+| Storage | Qdrant PDF collection | Separate Qdrant BGE-M3 collection |
+| Query embeddings | Google Gemini embedding model | BGE-M3, using a local or configured remote backend |
+
+For PDF indexing, the code uses a recursive text splitter configured with
+1,000-character chunks and 200-character overlap. For crawled records, chunk
+size and overlap are configurable in the Ingestor; unverified candidate
+records are excluded by default. The Ingestor supports a local JSONL file or a
+Google Cloud Storage object and stores a local resume checkpoint.
+
+> **PENDING:** Record the actual dataset and run configuration used in the
+> study. Explain any cleaning, deduplication, source metadata, skipped
+> records, and deviations from defaults.
+
+| Corpus measure | Files Mode | Ingestor Mode |
+|---|---|---|
+| Data collection date / version | [PENDING] | [PENDING] |
+| Sources / documents | [PENDING] | [PENDING] |
+| Selected records / PDF pages | [PENDING] | [PENDING] |
+| Indexed chunks / Qdrant points | [PENDING] | [PENDING] |
+| Chunk size and overlap used | [PENDING: confirm] | [PENDING] |
+| Languages / topic distribution | [PENDING] | [PENDING] |
+
+### 3.3 Question-answering procedure
+
+After the selected retrieval resources are initialized, a submitted question
+is embedded with the model corresponding to that retrieval path. The current
+RAG implementation searches the selected Qdrant collection for up to four
+similar chunks, formats the retrieved text with available source metadata,
+and sends the context and question to Gemini. The response is streamed to the
+chat interface. The prompt instructs the model to use the supplied context,
+cite sources, and say when the information is not present; these instructions
+are not a guarantee of correct grounding or citation.
+
+![User flow from retrieval initialization to a streamed answer](user_flows.png)
+
+*Figure 1. User flow and the two index-preparation paths. Editable source:
+[user-flows.md](user-flows.md).*
+
+> **PENDING:** Add the exact chat model, retrieval settings, collection
+> versions, and prompt configuration used for evaluation. Clarify any
+> differences between the figure's labels and the deployed interface.
+
+## 4. System Architecture and Design Decisions
+
+### 4.1 Functional integration
+
+The application consists of the user-facing Streamlit UI and a separate
+Ingestor. Qdrant stores indexed vectors and document metadata. Gemini provides
+chat generation and PDF embeddings; BGE-M3 embeddings for crawled records are
+generated locally or, for queries, through a configured remote service such
+as Modal.
+
+![High-level functional integration of the user, app, ingestor, and services](functional-integration.png)
+
+*Figure 2. Simplified functional integration. The Modal path is conditional
+on the remote BGE-M3 backend. Editable source:
+[functional-integration.md](functional-integration.md).*
+
+![High-level architecture showing Files Mode and Ingestor Mode](high_level_architecture.png)
+
+*Figure 3. High-level architecture and the two retrieval paths. Editable source:
+[high-level-architecture.md](high-level-architecture.md).*
+
+### 4.2 Key components
+
+| Component | Role | Supporting implementation |
+|---|---|---|
+| Streamlit UI | Configuration, retrieval initialization, chat, and optional diagnostics | [app.py](../app.py), [ui.py](../src/ui.py), [sidebar.py](../src/sidebar.py) |
+| Ingestor | Reads previously crawled JSONL, embeds chunks, and uploads them | [ingestion/processor.py](../ingestion/processor.py) |
+| Qdrant | Stores and searches vector collections and payloads | [retrieval/collections.py](../src/retrieval/collections.py) |
+| Gemini | Chat generation and PDF/query embeddings for Files Mode | [retrieval/factory.py](../src/retrieval/factory.py), [retrieval/gemini_pdf.py](../src/retrieval/gemini_pdf.py) |
+| BGE-M3 / optional Modal endpoint | BGE-M3 embeddings for ingested content and queries | [retrieval/bge.py](../src/retrieval/bge.py), [modal_bge.py](../services/modal_bge/modal_bge.py) |
+
+The Streamlit resource cache can reuse compatible resources within an app
+process. Initialization confirmation is scoped to a browser ID stored in
+`localStorage` and a retrieval configuration; confirmation records are held
+in server process memory. This enables refresh and cross-tab confirmation for
+the same browser while the relevant process remains available. It is not
+authentication, shared cross-process storage, or a guarantee of persistence
+across server restarts.
+
+### 4.3 Network integrations
+
+The following diagrams show the shared app connection and the network paths
+specific to each retrieval mode. Files Mode and Ingestor Mode are alternatives;
+only the selected mode is used for a question.
+
+![Shared browser, Streamlit UI, cache, and Gemini chat connections](network_shared.png)
+
+*Figure 4. Shared app connection. Editable source:
+[network-architecture.md](network-architecture.md).*
+
+![Files Mode connections to local PDFs, Gemini embeddings, and Qdrant](network_files_mode.png)
+
+*Figure 5. Files Mode network integrations. Editable source:
+[network-architecture.md](network-architecture.md).*
+
+![Ingestor Mode connections to BGE-M3, Qdrant, and optional external services](network_ingestor_mode.png)
+
+*Figure 6. Ingestor Mode network integrations, including alternative local and
+remote query-embedding backends. Editable source:
+[network-architecture.md](network-architecture.md).*
+
+### 4.4 Design decisions and trade-offs
+
+The table below is a starting point for the team's rationale, not a substitute
+for documenting the actual selection process.
+
+| Decision | Candidate rationale to confirm | Trade-off / question to discuss |
+|---|---|---|
+| Free-tier or low-cost services | [PENDING: actual budget constraint and decision] | Quotas, availability, and potential costs |
+| Qdrant vector storage | [PENDING: why Qdrant was chosen] | Hosted service dependency and collection limits |
+| Gemini chat and PDF embeddings | [PENDING: model selection and alternatives] | API quotas, usage costs, and external data processing |
+| BGE-M3 for crawled records | [PENDING: rationale and evidence] | Model resource needs and embedding compatibility |
+| Local or remote BGE-M3 queries | Deployment flexibility | Local compute versus remote latency and dependency |
+| Browser-scoped initialization confirmation | [PENDING: motivation and confirmation trade-off] | Process-local state and user interaction overhead |
+
+> **PENDING:** Cite sources for any free-tier, model capability, or pricing
+> claims. Record the options actually considered; do not imply a formal
+> comparison that did not occur.
+
+## 5. Application Demonstration
+
+This section should demonstrate a typical user journey. It illustrates how the
+interface is used; screenshots alone do not establish overall system accuracy.
+
+1. Select the retrieval index and collection and initialize retrieval if
+   confirmation is required.
+2. Submit a representative question about an indexed official source.
+3. Inspect the streamed answer and its source citation.
+4. Demonstrate a question for which the selected material is insufficient.
+
+> **IMAGE PLACEHOLDER — Figure 7:** [PENDING: screenshot of retrieval selection
+> and initialization. Caption and date.]
+
+> **IMAGE PLACEHOLDER — Figure 8:** [PENDING: screenshot of a question, answer,
+> and supporting source. Redact personal or sensitive content.]
+
+> **IMAGE PLACEHOLDER — Figure 9:** [PENDING: screenshot of an
+> insufficient-information case, if demonstrated.]
+
+| Demonstration item | Content to fill |
+|---|---|
+| Question and selected retrieval mode | [PENDING] |
+| Source used and access date | [PENDING] |
+| What the answer shows | [PENDING: verify against source] |
+| Important caveat | [PENDING] |
+
+## 6. Evaluation Methodology — Proposed
+
+> **PENDING:** Finalize the plan with the team before collecting data. All
+> methods and tables in this section are proposals, not completed findings.
+
+### 6.1 Research questions and test set
+
+Possible research questions:
+
+1. How often are answers correct and supported by the selected sources?
+2. How does the RAG system compare with the same chat model without retrieval?
+3. How reliably does the application identify insufficient source information
+   and provide useful citations?
+4. What latency and quota behavior are observed under the tested conditions?
+5. If a user study is feasible, can participants understand the information
+   and complete tasks using the interface?
+
+Build a reviewed set of approximately 50–100 questions if feasible; a smaller,
+well-documented set is preferable to an unreviewed larger set. Include
+healthcare and administrative topics, relevant languages, and questions for
+which the indexed corpus does not support an answer. For each item, document
+the question, expected answer or expected lack of support, supporting source,
+source date, and scoring rationale. Avoid including private participant data.
+
+| Test-set characteristic | Planned / actual |
+|---|---|
+| Total questions and topic breakdown | [PENDING] |
+| Languages and answerability categories | [PENDING] |
+| Source snapshot / collection version | [PENDING] |
+| Creation and independent review procedure | [PENDING] |
+| Held-out / development split, if applicable | [PENDING] |
+
+### 6.2 RAG quality and baseline
+
+Compare the RAG system with the same chat model without retrieval, using a
+defined protocol and the same questions. Use shared outcome measures, such as
+answer correctness and handling of unsupported questions, for both systems.
+For the RAG system, additionally evaluate retrieved-context relevance and
+whether claims in the answer are supported by that context.
+
+RAGAS context precision and faithfulness are optional RAG-specific measures.
+A no-retrieval baseline does not naturally have retrieved contexts to score;
+do not compare those metrics directly across the two systems. If an automated
+judge is used, specify its model, prompts, versions, and limitations, and
+compare a sample against human review.
+
+| Measure | Definition / scoring rule to specify | Applicable systems |
+|---|---|---|
+| Answer correctness | [PENDING: rubric, source of reference answers, raters] | RAG and no-RAG baseline |
+| Appropriate insufficient-information handling | [PENDING: expected behavior and denominator] | RAG and baseline, with clearly stated criteria |
+| Context precision | [PENDING: metric version and required reference data] | RAG |
+| Faithfulness | [PENDING: metric version and supporting-context criteria] | RAG |
+| Citation support | [PENDING: claim-level or answer-level rule] | Systems that provide citations |
+
+> **PENDING:** Specify model parameters, baseline prompt, number of runs,
+> evaluator independence, aggregation, and how disagreements are resolved.
+> A base model may know an answer absent from the corpus; score factual
+> correctness separately from compliance with a source-grounding requirement.
+
+### 6.3 Reliability, citations, and performance
+
+Measure time from question submission to first response text and to completed
+answer. Record the number of trials, retrieval mode, embedding backend, model,
+network environment, and cold versus warm state. Define start and end events
+and report failures separately rather than excluding them silently.
+
+For citations, distinguish whether a source is present, accessible, relevant,
+and actually supports the associated claim. Test questions outside the indexed
+scope or lacking sufficient evidence and define in advance when an explicit
+insufficient-information response is appropriate.
+
+| Test | Procedure / conditions | Planned sample size |
+|---|---|---|
+| Time to first text and complete answer | [PENDING: timing events, warm/cold definition] | [PENDING] |
+| Citation presence and accessibility | [PENDING: checking method] | [PENDING] |
+| Citation relevance and claim support | [PENDING: reviewer rubric] | [PENDING] |
+| Insufficient-information handling | [PENDING: labels and expected behavior] | [PENDING] |
+| Error / quota handling | [PENDING: safe, controlled procedure] | [PENDING] |
+
+### 6.4 User comprehension and experience
+
+If feasible, recruit participants from the intended user population and ask
+them to complete defined tasks using the system and, optionally, manual
+website search. Measure task correctness as well as time. Use short
+post-task comprehension questions to assess understanding separately from
+usability. The System Usability Scale (SUS) may be used for interface
+feedback; report the number of participants and interpret small samples
+cautiously.
+
+> **PENDING:** Specify recruitment, consent and privacy procedures, task
+> order / counterbalancing, success criteria, comprehension rubric, survey
+> instrument and scoring, and whether a manual-search comparison was
+> completed. Follow applicable course or institutional requirements. Do not
+> collect unnecessary personal or sensitive information.
+
+## 7. Results and Discussion
+
+> **PENDING:** Replace all placeholders below with measured results and their
+> sample sizes. If a planned study was not performed, state that explicitly
+> rather than presenting it as completed.
+
+### 7.1 Answer quality and retrieval
+
+| Measure | RAG result | No-RAG baseline | Sample / notes |
+|---|---|---|---|
+| Answer correctness | [PENDING] | [PENDING] | [PENDING] |
+| Appropriate handling of insufficient information | [PENDING] | [PENDING] | [PENDING] |
+| Context precision, if used | [PENDING] | Not applicable | [PENDING] |
+| Faithfulness, if used | [PENDING] | Not applicable | [PENDING] |
+
+> **PENDING:** Interpret successes and failures with representative, anonymized
+> examples. Discuss retrieval misses, unsupported claims, and differences
+> between the two retrieval modes if both were tested.
+
+### 7.2 Reliability, citation checks, and latency
+
+| Measure | Result | Conditions / sample size |
+|---|---|---|
+| Time to first text: median / [PENDING: percentile] | [PENDING] | [PENDING] |
+| Time to complete answer: median / [PENDING: percentile] | [PENDING] | [PENDING] |
+| Citations present / accessible | [PENDING] | [PENDING] |
+| Citations relevant / supporting associated claims | [PENDING] | [PENDING] |
+| Failures and quota errors | [PENDING] | [PENDING] |
+
+> **FIGURE PLACEHOLDER — Figure 10:** [PENDING: latency distribution or other
+> relevant chart; include units, sample sizes, and cold/warm conditions.]
+
+### 7.3 User comprehension and experience
+
+| Measure | Result | Participants / tasks |
+|---|---|---|
+| Comprehension score | [PENDING or not conducted] | [PENDING] |
+| Correct task completion and time | [PENDING or not conducted] | [PENDING] |
+| SUS score, if administered | [PENDING or not conducted] | [PENDING] |
+| Manual-search comparison, if conducted | [PENDING or not conducted] | [PENDING] |
+
+> **PENDING:** Discuss observed issues, study limitations, and whether
+> comprehension and accuracy goals from the preliminary presentation were
+> met. Do not infer improved comprehension from usability or speed alone.
+
+### 7.4 API quotas and economics
+
+Report **observed** quota behavior separately from **estimated** costs. State
+the provider, plan, region, model, date checked, quota units, and whether
+pricing or limits were actually verified. Free tiers may be conditional or
+change over time; an available free tier is not a guarantee of zero cost.
+
+| Service / operation | Plan and date checked | Quota / price source | Observed usage | Observed charge or estimated cost |
+|---|---|---|---|---|
+| Gemini chat | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+| Gemini PDF / query embeddings | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+| Qdrant storage / requests | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+| Modal query embeddings, if used | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+| Hosting and other relevant services | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+
+**Illustrative estimation template — not a result:**
+
+- Workload: [PENDING] questions per day × [PENDING] days per month.
+- Estimate chat input/output tokens per question and apply the relevant
+  model's input/output rates, accounting for any applicable free allowance.
+- Estimate embedding workload separately for document indexing and queries.
+- Add applicable Qdrant, Modal, hosting, storage, and other charges; state
+  whether idle resources, cold starts, retries, and taxes are included.
+- Compare the estimate with observed usage or bills if available. Avoid
+  claiming an average cost per user without a stated usage model.
+
+> **PENDING:** Document request-per-minute / token-per-minute or other relevant
+> quotas, the date and source of each limit, how limits affected experiments,
+> and any quota errors actually observed.
+
+## 8. Limitations, Future Work, and Conclusion
+
+### 8.1 Limitations
+
+Potential limitations to assess and distinguish from measured findings:
+
+- The indexed sources may be incomplete, stale, unavailable, or outside the
+  language and topic coverage needed by a user.
+- Retrieved chunks may omit necessary context; generated answers and citations
+  can be incorrect or unsupported despite grounding instructions.
+- The application depends on external services, quotas, deployment settings,
+  and network availability. Different embedding models require compatible
+  collections.
+- Browser confirmation and resource caching are process-local mechanisms,
+  not durable cross-worker coordination or user authentication.
+- Test-set size, automated judging, participant recruitment, or a lack of a
+  user study may limit the conclusions.
+- Healthcare and administrative information can be consequential; users
+  should verify current requirements with authoritative sources.
+
+> **PENDING:** Identify which limitations were actually observed and cite the
+> relevant results. Add privacy and data-handling considerations based on
+> the deployed configuration and provider terms.
+
+### 8.2 Future work
+
+| Limitation / opportunity | Proposed next step | Priority / evidence |
+|---|---|---|
+| Source coverage and freshness | [PENDING: refresh and monitoring approach] | [PENDING] |
+| Retrieval quality | [PENDING: chunking, retrieval, or reranking experiments] | [PENDING] |
+| Citations and factual support | [PENDING: automated and human checks] | [PENDING] |
+| User comprehension and usability | [PENDING: study or follow-up study] | [PENDING] |
+| Quotas, deployment, and cost | [PENDING: monitoring, resource sizing, alternatives] | [PENDING] |
+
+### 8.3 Conclusion
+
+> **PENDING — Complete after results.** Summarize the problem, the implemented
+> system, the main findings supported by evidence, the most important
+> limitations, and the next step. Avoid claiming success on accuracy or
+> comprehension without evaluation.
+
+## References
+
+> **PENDING:** Choose the citation style required by the course. Provide full,
+> verifiable citations and access dates where appropriate. Replace placeholders
+> with the sources actually used; do not cite a source merely because it was
+> considered.
+
+1. [PENDING: initial midterm presentation — title, authors, date.]
+2. [PENDING: official Taiwanese healthcare and administrative source documents.]
+3. [PENDING: original RAG research and relevant technical literature.]
+4. [PENDING: Streamlit, Qdrant, Gemini, BGE-M3, and Modal documentation.]
+5. [PENDING: RAGAS and SUS sources, if these methods are used.]
+6. [PENDING: official pricing and quota pages, plans, and access dates.]
+
+## Appendices
+
+- **Appendix A — Dataset inventory:** [PENDING: source list, dates, selection
+  criteria, corpus snapshot, and counts.]
+- **Appendix B — Evaluation set and scoring rubrics:** [PENDING: questions,
+  references, expected answers, labels, and scoring rules.]
+- **Appendix C — Experimental configuration:** [PENDING: models, prompts,
+  collection versions, dates, environment, trial counts, and exclusions.]
+- **Appendix D — User study materials:** [PENDING or not conducted: consent,
+  tasks, comprehension questions, and SUS instrument.]
+- **Appendix E — Additional diagrams and screenshots:** [PENDING: select from
+  the existing architecture and network diagrams; provide captions and
+  version information.]
