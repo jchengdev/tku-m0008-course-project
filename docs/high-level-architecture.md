@@ -11,48 +11,48 @@ The project has two separate runtime applications:
 ## Main components and retrieval modes
 
 ```mermaid
-flowchart LR
-    Visitor["User"] --> Browser["Browser<br/>Streamlit UI + browser ID"]
-    Browser <-->|"HTTPS / WSS"| App["Streamlit UI"]
-    App --> Cache["Process-local resource cache"]
-    App --> Choice{"Select one mode"}
-    App --> Question["User question"]
+flowchart TB
+    Visitor["User"] --> Browser["Browser<br/>(Streamlit UI + browser ID)"]
+    Browser <-->|"HTTPS / WSS"| App["Streamlit app"]
+    App --> Orch["Retrieval orchestrator<br/>(select mode, confirm initialization,<br/>build retrieval path)"]
+    Orch --> Cache["Process-local resource cache"]
 
     subgraph FilesMode["Files Mode"]
-        LocalFiles["Local PDF files"]
-        FileIndex["Read, chunk, embed with Gemini, and sync files"]
-        FileQuery["Gemini query embedding"]
-        FilesCollection[("Qdrant Files collection")]
-        LocalFiles --> FileIndex
-        FileIndex -->|"index vectors"| FilesCollection
-        FileQuery -->|"query vector search"| FilesCollection
+        direction LR
+        LocalFiles["Local PDF files"] --> FileIndex["Gemini: read, chunk, embed and sync files"]
+        FileIndex -->|"index vectors"| FilesCollection[("Qdrant Files collection")]
+        GemEmbed["Gemini Embedding<br/>(query vector)"]
     end
 
     subgraph BGEMode["Ingestor Mode"]
-        Corpus["Pre-crawled JSONL corpus"]
-        Ingestor["Ingestor"]
-        IngestModel["BGE-M3 document embeddings"]
+        direction LR
+        Corpus["Pre-crawled JSONL corpus"] --> Ingestor["Ingestor"] --> IngestModel["Local BGE-M3<br/>document embeddings"]
+        IngestModel -->|"index vectors"| BGECollection[("Qdrant BGE-M3 collection")]
         BGEBackend{"Query embedding backend"}
-        LocalBGE["Local BGE-M3 model"]
-        RemoteBGE["Optional Modal endpoint"]
-        BGECollection[("Qdrant BGE-M3 collection")]
-        Corpus --> Ingestor --> IngestModel
-        IngestModel -->|"index vectors"| BGECollection
-        BGEBackend -->|"local"| LocalBGE
-        BGEBackend -->|"remote"| RemoteBGE
-        LocalBGE -->|"query vector search"| BGECollection
-        RemoteBGE -->|"query vector search"| BGECollection
+        BGEBackend -->|"local"| LocalBGE["Local BGE-M3 model"]
+        BGEBackend -->|"remote"| RemoteBGE["Modal endpoint<br/>(BGE-M3)"]
     end
 
-    Choice -->|"Files Mode"| FileQuery
-    Choice -->|"Ingestor Mode"| BGEBackend
-    Question --> FileQuery
-    Question --> BGEBackend
-    FilesCollection -->|"retrieved chunks"| Prompt["Build grounded prompt"]
-    BGECollection -->|"retrieved chunks"| Prompt
-    Prompt --> GeminiChat["Google Gemini chat API"]
+    Orch -->|"Files Mode"| FilesMode
+    Orch -->|"Ingestor Mode"| BGEMode
+    FilesMode ~~~ BGEMode
+
+    FilesMode -->|"query embedding"| Search["Streamlit app: embed question,<br/>then search Qdrant"]
+    BGEMode -->|"query embedding"| Search
+    Search -->|"search with query vector"| FilesMode
+    FilesMode -->|"top 4 chunks"| Search
+    Search -->|"search with query vector"| BGEMode
+    BGEMode -->|"top 4 chunks"| Search
+    Search --> Prompt["Build grounded prompt"]
+    Prompt --> GeminiChat["Gemini Chat"]
     GeminiChat -->|"streamed answer"| Browser
 ```
+
+The retrieval orchestrator ([controller.py](../src/retrieval/controller.py)) sets
+up the selected mode once; for each question the Streamlit app then embeds the
+question (Gemini Embedding, local BGE-M3 or Modal), searches Qdrant itself, and
+sends the retrieved chunks to Gemini Chat. The embedding services never call
+Qdrant.
 
 The Streamlit UI caches retrieval and model resources within each app process.
 Separate app worker processes have separate in-memory caches.

@@ -2,15 +2,16 @@
 
 These diagrams show external network boundaries for the shared app and each
 retrieval mode. Files Mode and Ingestor Mode are alternatives; a chat request uses
-only the selected mode.
+only the selected mode. In every mode the Streamlit app calls the embedding
+service and Qdrant by itself; they never call each other.
 
 ## Shared app connection
 
 ```mermaid
-flowchart LR
+flowchart TB
     Browser["Browser"]
     Storage["Browser localStorage<br/>random browser ID only"]
-    App["Streamlit UI"]
+    App["Streamlit app"]
     Cache["Process-local retrieval/model cache"]
     Gemini["Google Gemini chat API"]
 
@@ -25,9 +26,9 @@ flowchart LR
 Files Mode communicates with Gemini and Qdrant; it does not use Modal.
 
 ```mermaid
-flowchart LR
+flowchart TB
     Files["Local PDF files"]
-    App["Streamlit UI"]
+    App["Streamlit app"]
     Embeddings["Google Gemini embedding API"]
     Collection[("Qdrant Files collection")]
 
@@ -38,17 +39,17 @@ flowchart LR
 
 ## Ingestor Mode
 
-In the deployed Streamlit UI, BGE-M3 query embeddings use the remote Modal
+In the deployed Streamlit app, BGE-M3 query embeddings use the remote Modal
 endpoint. A local BGE-M3 query model is an alternative for deployments that
 run the model inside the Streamlit app process.
 
 ```mermaid
-flowchart LR
+flowchart TB
     JSONL["Pre-crawled JSONL corpus"]
     GCS["Optional Google Cloud Storage"]
     Ingestor["Ingestor"]
     IngestModel["Local BGE-M3 document model"]
-    App["Streamlit UI"]
+    App["Streamlit app"]
     Backend{"Query embedding backend"}
     LocalModel["Local BGE-M3 query model"]
     Modal["Optional Modal endpoint"]
