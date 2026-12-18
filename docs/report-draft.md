@@ -126,8 +126,7 @@ websites and keyword searches. These are intended benefits that the evaluation
 has yet to test.
 
 The project also used managed, free-tier services where practical, which shaped
-the choice of a hosted language model and vector database (see Section 4 and the
-API quota discussion).
+the choice of a hosted language model and vector database (see Section 4.4).
 
 ### 2.3 Objectives and requirements
 
@@ -140,7 +139,7 @@ assesses it (Section 6) and the section that reports the outcome (Section 7).
 | Help users find supporting sources | Citation presence, validity, relevance, and support | 6.3 / 7.2 |
 | Support understanding of official information | Comprehension questions, if a user study is feasible | 6.4 / 7.3 |
 | Provide a usable question-answering interface | Task observations and, if feasible, SUS | 6.4 / 7.3 |
-| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | 7.4 |
+| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | 4.4 / 7.4 (if completed) |
 
 The preliminary presentation identified accuracy and user comprehension as
 success metrics. For the final evaluation, comprehension is treated as distinct
@@ -379,7 +378,7 @@ The table records the main decisions and the reasons behind them.
 | Local or remote BGE-M3 queries | Deployment flexibility | Local compute versus remote latency and dependency |
 | Browser-scoped initialization confirmation | Before caching was added, every app load re-ran retrieval initialization and reprocessed the Gemini embeddings, consuming the free tier. Initialization now needs an explicit confirmation, remembered per browser across refreshes and tabs. | Process-local state and user interaction overhead |
 
-Free-tier limits are unclear in practice. The actual quota limits, especially ingress and egress, are not precisely known and would need further analysis under production load to determine.
+Free-tier limits are unclear in practice. The actual quota limits, especially ingress and egress, are not precisely known and were not measured in this project; determining them would need analysis under production load (see Sections 7.4 and 8.2).
 
 ## 5. Application Demonstration
 
@@ -408,128 +407,153 @@ This section walks through a typical user journey in the deployed application (h
 | What the answer shows | Q1: a list of services excluded because other laws or government budgets cover them, each with a file and page citation. Q2: the app states that the provided documents contain no information on the question. |
 | Important caveat | These are single illustrative cases, not evidence of accuracy. The Q2 reply means the retrieved passages did not cover the question, not that no rule exists. |
 
-## 6. Evaluation Methodology — Proposed
+## 6. Evaluation Methodology
 
-> **PENDING:** Finalize the plan with the team before collecting data. All
-> methods and tables in this section are proposals, not completed findings.
+The evaluation was run on the Ingestor Mode configuration described in Section
+3.3, using a 50-question workbook. Sections 6.1 and 6.2 describe what was run.
+The latency test (6.3) and the user study (6.4) were prepared as templates but
+have not been run.
+
+> **PENDING:** Confirm with the team whether the latency test and the user
+> study will be completed before submission. If not, keep them as future
+> work (Section 8.2).
 
 ### 6.1 Research questions and test set
 
-Possible research questions:
+Research questions:
 
-1. How often are answers correct and supported by the selected sources?
-2. How does the RAG system compare with the same chat model without retrieval?
-3. How reliably does the application identify insufficient source information
-   and provide useful citations?
-4. What latency and quota behavior are observed under the tested conditions?
-5. If a user study is feasible, can participants understand the information
-   and complete tasks using the interface?
+1. How often are answers correct, and how often does the system
+   appropriately decline when the corpus does not support an answer?
+2. How does the RAG system compare with the same chat model without
+   retrieval?
+3. Does retrieval return relevant context, and are the claims in the answers
+   supported by it?
+4. How do citations, latency, and quota behave? (not yet measured)
+5. Can users understand the information and complete tasks with the
+   interface? (not yet measured)
 
-Build a reviewed set of approximately 50–100 questions if feasible; a smaller,
-well-documented set is preferable to an unreviewed larger set. Include
-healthcare and administrative topics, relevant languages, and questions for
-which the indexed corpus does not support an answer. For each item, document
-the question, expected answer or expected lack of support, supporting source,
-source date, and scoring rationale. Avoid including private participant data.
+The test set has 50 English questions: 40 answerable from the indexed corpus
+and 10 outside it. Most indexed sources are in Traditional Chinese, so the set
+also tests cross-language retrieval. The questions were drafted with a Gemini
+chat assistant from the list of verified sources (11 statutes on
+law.moj.gov.tw), not from the crawled text. Each answerable question has a
+reference answer and an expected-source tag, such as a statute and article
+number. The 10 out-of-scope questions cover topics that are not indexed (for
+example visa overstay penalties, tax, and rental law). Because the verified
+sources are healthcare laws, the set does not test administrative documents
+such as residence-certificate or work-permit procedures; this is a limitation.
 
 | Test-set characteristic | Planned / actual |
 |---|---|
-| Total questions and topic breakdown | [PENDING] |
-| Languages and answerability categories | [PENDING] |
-| Source snapshot / collection version | [PENDING] |
-| Creation and independent review procedure | [PENDING] |
-| Held-out / development split, if applicable | [PENDING] |
+| Total questions and topic breakdown | 50: NHI rules 15, patient rights and pharmacy 9, hospitals and billing 8, autonomy, hospice and cancer 8, out-of-scope 10 |
+| Languages and answerability categories | All questions in English; 40 answerable, 10 unanswerable (expected refusal) |
+| Source snapshot / collection version | Qdrant collection tku_admin_scraped_bge_m3_v1 (315,953 points); run on December 18, 2026 |
+| Creation and independent review procedure | Drafted with a Gemini chat assistant; [PENDING: confirm who reviewed the reference answers and whether they were checked against the crawled snapshot] |
+| Held-out / development split | None; the settings were not tuned on this set (Section 3.3) |
 
 ### 6.2 RAG quality and baseline
 
-Compare the RAG system with the same chat model without retrieval, using a
-defined protocol and the same questions. Use shared outcome measures, such as
-answer correctness and handling of unsupported questions, for both systems.
-For the RAG system, additionally evaluate retrieved-context relevance and
-whether claims in the answer are supported by that context.
+The app was run with Debug Mode on. For each question, the answer, the
+retrieved chunks, the citation text, and the timing lines were recorded. The
+chunk text was later filled in by repeating only the retrieval step (same
+query embedding, top-4 Qdrant search, and context formatting as the app);
+Gemini was not called again, and the recorded answers were not changed.
 
-RAGAS context precision and faithfulness are optional RAG-specific measures.
-A no-retrieval baseline does not naturally have retrieved contexts to score;
-do not compare those metrics directly across the two systems. If an automated
-judge is used, specify its model, prompts, versions, and limitations, and
-compare a sample against human review.
+The baseline sends the same questions to the same Gemini chat model without
+retrieved chunks, using a plain prompt. Answers were scored manually against
+the reference answer. RAGAS (version 0.4.4) scored the RAG answers
+automatically with a Gemini judge model at temperature 0. A no-retrieval
+baseline has no retrieved context, so RAGAS scores are not compared across the
+two systems.
 
-| Measure | Definition / scoring rule to specify | Applicable systems |
+| Measure | Definition / scoring rule | Applicable systems |
 |---|---|---|
-| Answer correctness | [PENDING: rubric, source of reference answers, raters] | RAG and no-RAG baseline |
-| Appropriate insufficient-information handling | [PENDING: expected behavior and denominator] | RAG and baseline, with clearly stated criteria |
-| Context precision | [PENDING: metric version and required reference data] | RAG |
-| Faithfulness | [PENDING: metric version and supporting-context criteria] | RAG |
-| Citation support | [PENDING: claim-level or answer-level rule] | Systems that provide citations |
+| Answer correctness | Answerable questions only. 1 = fully correct, 0.5 = partially correct, 0 = wrong or unsupported, compared with the reference answer; scored manually | RAG and no-RAG baseline |
+| Appropriate insufficient-information handling | Out-of-scope questions only. 1 = the answer clearly says the information is not in the sources or declines; 0 = it guessed or answered from memory | RAG and no-RAG baseline |
+| Overall score | Mean of the scores of all 50 questions | RAG and no-RAG baseline |
+| Context precision | RAGAS context precision with reference: whether relevant chunks are ranked first among the 4 retrieved, judged against the reference answer (0 to 1); answerable questions only | RAG |
+| Faithfulness | RAGAS faithfulness: share of the claims in the answer that are supported by the retrieved chunks (0 to 1); answerable questions only | RAG |
+| Citation support | Only citation presence was recorded (Section 6.3); claim-level support was not checked | RAG |
 
-> **PENDING:** Specify model parameters, baseline prompt, number of runs,
-> evaluator independence, aggregation, and how disagreements are resolved.
-> A base model may know an answer absent from the corpus; score factual
-> correctness separately from compliance with a source-grounding requirement.
+> **PENDING:** Confirm the raters and how disagreements were resolved, the
+> number of runs, the baseline prompt and model settings, and the RAGAS
+> judge model (the script default is gemini-3.8-flash). Compare 5 to 10
+> RAGAS judgments with a manual review. The baseline is incomplete: the
+> workbook has 7 baseline answers and 4 baseline scores out of 50 questions.
+> A base model may know an answer that is absent from the corpus, so score
+> factual correctness separately from compliance with the source-grounding
+> instruction.
 
 ### 6.3 Reliability, citations, and performance
 
-Measure time from question submission to first response text and to completed
-answer. Record the number of trials, retrieval mode, embedding backend, model,
-network environment, and cold versus warm state. Define start and end events
-and report failures separately rather than excluding them silently.
+Citation presence was taken from the recorded citation text of each answerable
+question. The planned four-level audit (present, accessible, relevant, and
+supporting the claim) was not carried out beyond presence. For latency, a
+20-trial log was prepared to record time to first text and time to complete
+answer, cold versus warm state, and errors. No controlled latency trials have
+been run; only the timing lines of Debug Mode were recorded with each answer.
 
-For citations, distinguish whether a source is present, accessible, relevant,
-and actually supports the associated claim. Test questions outside the indexed
-scope or lacking sufficient evidence and define in advance when an explicit
-insufficient-information response is appropriate.
-
-| Test | Procedure / conditions | Planned sample size |
+| Test | Procedure / conditions | Sample size |
 |---|---|---|
-| Time to first text and complete answer | [PENDING: timing events, warm/cold definition] | [PENDING] |
-| Citation presence and accessibility | [PENDING: checking method] | [PENDING] |
-| Citation relevance and claim support | [PENDING: reviewer rubric] | [PENDING] |
-| Insufficient-information handling | [PENDING: labels and expected behavior] | [PENDING] |
-| Error / quota handling | [PENDING: safe, controlled procedure] | [PENDING] |
+| Time to first text and complete answer | Planned: stopwatch or Debug Mode timings, cold versus warm runs; not yet run | [PENDING] (20 planned) |
+| Citation presence | Check whether the recorded answer has a citation | 40 answerable questions |
+| Citation accessibility, relevance, and claim support | Planned: manual check of each cited source; not carried out | Future work |
+| Insufficient-information handling | Scored as in Section 6.2 | 10 out-of-scope questions |
+| Error / quota handling | [PENDING: record errors observed during testing; no deliberate stress test] | [PENDING] |
 
 ### 6.4 User comprehension and experience
 
-If feasible, recruit participants from the intended user population and ask
-them to complete defined tasks using the system and, optionally, manual
-website search. Measure task correctness as well as time. Use short
-post-task comprehension questions to assess understanding separately from
-usability. The System Usability Scale (SUS) may be used for interface
-feedback; report the number of participants and interpret small samples
-cautiously.
+A user study template was prepared: 5 to 10 participants complete two tasks
+with the app and with manual website search, followed by comprehension
+questions and the System Usability Scale (SUS). The study has not been
+conducted.
 
-> **PENDING:** Specify recruitment, consent and privacy procedures, task
-> order / counterbalancing, success criteria, comprehension rubric, survey
-> instrument and scoring, and whether a manual-search comparison was
-> completed. Follow applicable course or institutional requirements. Do not
-> collect unnecessary personal or sensitive information.
+> **PENDING:** State whether the study will be conducted or moved to future
+> work. If conducted, specify recruitment, consent and privacy procedures,
+> task order, success criteria, and the comprehension rubric. Do not collect
+> unnecessary personal information.
 
 ## 7. Results and Discussion
 
-> **PENDING:** Replace all placeholders below with measured results and their
-> sample sizes. If a planned study was not performed, state that explicitly
-> rather than presenting it as completed.
+> **PENDING:** Section 7.1 reports the workbook results of December 18,
+> 2026. The baseline, latency, citation audit, and user study are not yet
+> available. Replace the placeholders with measured results or state that
+> the work was not performed.
 
 ### 7.1 Answer quality and retrieval
 
 | Measure | RAG result | No-RAG baseline | Sample / notes |
 |---|---|---|---|
-| Answer correctness | [PENDING] | [PENDING] | [PENDING] |
-| Appropriate handling of insufficient information | [PENDING] | [PENDING] | [PENDING] |
-| Context precision, if used | [PENDING] | Not applicable | [PENDING] |
-| Faithfulness, if used | [PENDING] | Not applicable | [PENDING] |
+| Answer correctness | 48.75% | [PENDING: baseline incomplete] | 40 answerable questions: 15 fully correct, 9 partial, 16 wrong |
+| Appropriate handling of insufficient information | 95% | [PENDING] | 10 out-of-scope questions: 9 scored 1, 1 scored 0.5 |
+| Overall score | 58% | [PENDING] | 50 questions |
+| Context precision | 0.365 | Not applicable | Mean over 39 answerable questions; Q29 has no recorded answer |
+| Faithfulness | 0.966 | Not applicable | Mean over the same 39 questions |
 
-> **PENDING:** Interpret successes and failures with representative, anonymized
-> examples. Discuss retrieval misses, unsupported claims, and differences
-> between the two retrieval modes if both were tested.
+Only Ingestor Mode was evaluated; Files Mode was not tested. Retrieval is the
+main weakness. Mean context precision was 0.77 for answers scored 1, 0.38 for
+answers scored 0.5, and 0.00 for answers scored 0. Faithfulness is high, but
+17 of the 39 scored answers say that the information is not in the documents,
+and such answers are easy to support, so faithfulness says little about answer
+quality here. Examples: for Q01 (residence needed before joining NHI), the
+answer gave the 6-month rule but declined to confirm it for foreign students
+because the retrieved chunk did not mention them (scored 0.5). For Q11
+(copayment exemptions), the answer used content from ministry reports and
+missed the exemptions in Article 48 of the NHI Act (scored 0.5).
+
+> **PENDING:** Confirm the scores of Q29 (scored without a recorded answer),
+> Q43 (a refusal question scored 0.5), and Q50 (the answer also echoed the
+> topic of Q45), and review the 0.5 scores of Q01 and Q19. Then update the
+> table. Add the baseline comparison when it is complete.
 
 ### 7.2 Reliability, citation checks, and latency
 
 | Measure | Result | Conditions / sample size |
 |---|---|---|
-| Time to first text: median / [PENDING: percentile] | [PENDING] | [PENDING] |
-| Time to complete answer: median / [PENDING: percentile] | [PENDING] | [PENDING] |
-| Citations present / accessible | [PENDING] | [PENDING] |
-| Citations relevant / supporting associated claims | [PENDING] | [PENDING] |
+| Time to first text: median / [PENDING: percentile] | [PENDING: not yet measured] | [PENDING] |
+| Time to complete answer: median / [PENDING: percentile] | [PENDING: not yet measured] | [PENDING] |
+| Citations present | 35 of 40 answerable questions have a citation entry; 5 are marked N/A | Presence only; 2 entries note that the citation appears inside the answer text |
+| Citations accessible, relevant, and supporting claims | Not audited | Future work |
 | Failures and quota errors | [PENDING] | [PENDING] |
 
 > **FIGURE PLACEHOLDER — Figure 14:** [PENDING: latency distribution or other
@@ -549,6 +573,13 @@ cautiously.
 > met. Do not infer improved comprehension from usability or speed alone.
 
 ### 7.4 API quotas and economics
+
+> **PENDING:** This section may not be completed, or may be deleted. Section
+> 4.4 already states that the actual free-tier limits are unclear and were not
+> measured. If this section is deleted, also update the objectives table in
+> Section 2.3 and the introduction reference to quotas; Section 8.2 keeps
+> quota analysis as future work. If kept, report only observed usage and
+> verified prices.
 
 Report **observed** quota behavior separately from **estimated** costs. State
 the provider, plan, region, model, date checked, quota units, and whether
