@@ -154,6 +154,11 @@ chat interface. The prompt instructs the model to use the supplied context,
 cite sources, and say when the information is not present; these instructions
 are not a guarantee of correct grounding or citation.
 
+Although previous messages remain visible in the chat interface, the current
+implementation embeds only the latest question for retrieval and does not
+include earlier conversation turns in the Gemini prompt. The retrieved
+document passages are included as context; prior chat history is not.
+
 ![User flow from retrieval initialization to a streamed answer](user_flows.png)
 
 *Figure 1. User flow and the two index-preparation paths. Editable source:
@@ -445,6 +450,9 @@ change over time; an available free tier is not a guarantee of zero cost.
 
 Potential limitations to assess and distinguish from measured findings:
 
+- Chat history is displayed but not used for retrieval or answer generation.
+  An ambiguous follow-up may therefore retrieve irrelevant passages or lack
+  the information needed to answer, even when earlier turns clarify it.
 - The indexed sources may be incomplete, stale, unavailable, or outside the
   language and topic coverage needed by a user.
 - Retrieved chunks may omit necessary context; generated answers and citations
@@ -469,6 +477,7 @@ Potential limitations to assess and distinguish from measured findings:
 |---|---|---|
 | Source coverage and freshness | [PENDING: refresh and monitoring approach] | [PENDING] |
 | Retrieval quality | [PENDING: chunking, retrieval, or reranking experiments] | [PENDING] |
+| Follow-up questions lack conversation context | [PENDING: assess context-aware retrieval and bounded conversation history in the generation prompt] | [PENDING] |
 | Citations and factual support | [PENDING: automated and human checks] | [PENDING] |
 | User comprehension and usability | [PENDING: study or follow-up study] | [PENDING] |
 | Quotas, deployment, and cost | [PENDING: monitoring, resource sizing, alternatives] | [PENDING] |
