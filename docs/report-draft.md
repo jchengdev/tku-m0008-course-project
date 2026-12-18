@@ -613,36 +613,40 @@ change over time; an available free tier is not a guarantee of zero cost.
 
 ### 8.1 Limitations
 
-Potential limitations to assess and distinguish from measured findings:
+Confirmed limitations (known from the design, the code, or the project work):
 
 - Chat history is displayed but not used for retrieval or answer generation.
   An ambiguous follow-up may therefore retrieve irrelevant passages or lack
   the information needed to answer, even when earlier turns clarify it.
-- The indexed sources may be incomplete, stale, unavailable, or outside the
-  language and topic coverage needed by a user. The corpus is a one-time
-  snapshot, and some pages could not be collected because of HTTP rejections.
 - Indexing the crawled corpus took more than 10 days (Section 3.4), which
   discouraged changing or expanding the dataset. The cause was not
   investigated, so refreshing or extending the index is costly until it is
   understood.
-- The number of retrieved chunks is fixed at 4 in the code and was not tuned
-  or compared with other values (Section 3.3), so it may be too low to cover
-  some questions or too high for others.
-- Retrieved chunks may omit necessary context; generated answers and citations
-  can be incorrect or unsupported despite grounding instructions.
 - The application depends on external services, quotas, deployment settings,
   and network availability. Different embedding models require compatible
   collections.
 - Browser confirmation and resource caching are process-local mechanisms,
   not durable cross-worker coordination or user authentication.
-- Test-set size, automated judging, participant recruitment, or a lack of a
-  user study may limit the conclusions.
+- Test-set size, automated judging (RAGAS), participant recruitment, or a
+  lack of a user study may limit the conclusions.
 - Healthcare and administrative information can be consequential; users
   should verify current requirements with authoritative sources.
 
-> **PENDING:** Identify which limitations were actually observed and cite the
-> relevant results. Add privacy and data-handling considerations based on
-> the deployed configuration and provider terms.
+Possible limitations (not established, because the 50-question test set is too small to confirm or rule them out):
+
+- The indexed sources may be incomplete, stale, unavailable, or outside the
+  language and topic coverage needed by a user. The corpus is a one-time
+  snapshot, and some pages could not be collected because of HTTP
+  rejections.
+- The number of retrieved chunks is fixed at 4 in the code and was not tuned
+  or compared with other values (Section 3.3), so it may be too low to cover
+  some questions or too high for others.
+- Retrieved chunks may omit necessary context; generated answers and
+  citations can be incorrect or unsupported despite grounding instructions.
+
+> **PENDING:** Add privacy and data-handling considerations based on the
+> deployed configuration and provider terms (for example, questions are sent
+> to Modal and Gemini).
 
 ### 8.2 Future work
 
