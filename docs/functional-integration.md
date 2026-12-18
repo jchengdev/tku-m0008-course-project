@@ -5,10 +5,13 @@ flowchart LR
     User["User"] <-->|"Questions and answers"| UI["Streamlit UI"]
     Ingestor["Ingestor"] -->|"Indexes crawled records"| Qdrant["Qdrant"]
     UI <-->|"Index files / retrieve context"| Qdrant
-    UI <-->|"Generate answers / embed files"| Gemini["Google Gemini"]
-    UI <-->|"Remote BGE-M3 embeddings"| Modal["Modal"]
+    UI <-->|"Generate answers"| Gemini["Gemini Chat"]
+    UI <-->|"Remote embeddings"| Embed["Modal or Gemini Embedding"]
 ```
 
 In Files Mode, the Streamlit UI indexes local PDFs. In Ingestor Mode, it
-retrieves from a collection populated separately by the Ingestor. Modal is
-used for remote BGE-M3 query embeddings; a local model is an alternative.
+retrieves from a collection populated separately by the Ingestor. The remote
+embeddings box shows two alternative providers, one per mode: Modal serves
+BGE-M3 (Ingestor Mode; a local model is an alternative) and the Gemini
+Embedding API embeds PDFs and queries (Files Mode). Gemini Chat is the
+separate generation model.
