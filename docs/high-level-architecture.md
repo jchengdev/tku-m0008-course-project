@@ -2,7 +2,7 @@
 
 The project has two separate runtime applications:
 
-- The **Streamlit UI** serves browser sessions and runs retrieval and
+- The **Streamlit app** serves browser sessions and runs retrieval and
   answer generation.
 - The **Ingestor** reads an already-crawled JSONL corpus and writes its
   BGE-M3 vectors to Qdrant. URL crawling itself is upstream of this repository's
@@ -54,5 +54,5 @@ question (Gemini Embedding, local BGE-M3 or Modal), searches Qdrant itself, and
 sends the retrieved chunks to Gemini Chat. The embedding services never call
 Qdrant.
 
-The Streamlit UI caches retrieval and model resources within each app process.
+The Streamlit app caches retrieval and model resources within each app process.
 Separate app worker processes have separate in-memory caches.
