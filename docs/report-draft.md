@@ -681,16 +681,25 @@ Possible limitations (not established, because the 50-question test set is too s
 > with the sources actually used; do not cite a source merely because it was
 > considered.
 
-1. [PENDING: initial midterm presentation — title, authors, date.]
-2. [PENDING: official Taiwanese healthcare and administrative source documents.]
-3. [PENDING: original RAG research and relevant technical literature.]
-4. [PENDING: Streamlit, Qdrant, Gemini, BGE-M3, and Modal documentation.]
-5. [PENDING: RAGAS and SUS sources, if these methods are used.]
-6. [PENDING: official pricing and quota pages, plans, and access dates.]
-7. GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
-8. BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
-9. P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
-10. "Cosine similarity," Wikipedia: <https://en.wikipedia.org/wiki/Cosine_similarity>. Accessed December 18, 2026.
+[1] [PENDING: initial midterm presentation — title, authors, date.]
+
+[2] [PENDING: official Taiwanese healthcare and administrative source documents.]
+
+[3] [PENDING: original RAG research and relevant technical literature.]
+
+[4] [PENDING: Streamlit, Qdrant, Gemini, BGE-M3, and Modal documentation.]
+
+[5] [PENDING: RAGAS and SUS sources, if these methods are used.]
+
+[6] [PENDING: official pricing and quota pages, plans, and access dates.]
+
+[7] GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
+
+[8] BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
+
+[9] P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
+
+[10] "Cosine similarity," Wikipedia: <https://en.wikipedia.org/wiki/Cosine_similarity>. Accessed December 18, 2026.
 
 ## Appendices
 
