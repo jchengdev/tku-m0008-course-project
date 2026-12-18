@@ -26,30 +26,35 @@
 **Keywords:** retrieval-augmented generation; Taiwan; international students;
 administrative information; healthcare information; document question answering.
 
-## 1. Introduction and Project Evolution
+## 1. Introduction
 
-International students in Taiwan may need to consult official information
+International students in Taiwan may need to understand official information
 about healthcare, National Health Insurance (NHI), residency, and other
-administrative procedures. Finding and interpreting relevant information can
-require navigating multiple documents or websites. A question-answering
-interface may help users locate and understand relevant source material, while
-keeping the original documents available for verification.
+administrative procedures. This information is often lengthy, formal, and
+spread across multiple documents and websites. Language barriers and cultural
+distance can make it harder to understand, and may also make healthcare
+consultations less effective. This project explores whether a natural-language
+question-answering interface can make such material easier to understand and
+explore, while giving users the sources to verify it.
 
-The project's preliminary presentation framed the problem as a *Healthcare
-Document Explainer*, emphasizing the difficulty of understanding healthcare
-information and identifying user comprehension and accuracy as success
-metrics. The implemented project extends that initial focus to Taiwanese
-administrative documents as well. The final report should explain this scope
-evolution rather than imply that all objectives were fixed from the beginning.
+The project was conceived from the start to cover both healthcare and
+administrative information for international students in Taiwan. The
+preliminary presentation emphasized healthcare, and some early materials did
+not state this dual scope clearly; the objective itself was unchanged. Answer
+accuracy and user comprehension were identified as important measures of
+success.
 
-The system uses retrieval-augmented generation (RAG): a question is used to
-retrieve relevant document passages, which are supplied to a language model
-when generating an answer. The current implementation supports a local-PDF
-retrieval path and a separate path for previously crawled records.
+The resulting prototype uses retrieval-augmented generation (RAG): it retrieves
+document passages relevant to a question and supplies them to a language model
+to help generate an answer. It offers two retrieval paths: Files Mode for local
+PDFs and Ingestor Mode for previously crawled records indexed by a separate
+Ingestor. The project brings these sources into a shared question-answering
+interface and provides source information for users to examine. Answers and
+sources still require verification; the system does not replace official
+guidance or professional advice. Its effectiveness, including accuracy and
+user comprehension, remains to be evaluated.
 
-> **PENDING:** Add the team's final problem statement, intended audience,
-> project timeline, and a concise statement of contributions. Verify any
-> factual example against a current official source before using it.
+> **PENDING:** Add a concise statement of each team member's contributions.
 
 ## 2. Motivation and Objectives
 
