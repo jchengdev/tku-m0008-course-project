@@ -625,6 +625,11 @@ Potential limitations to assess and distinguish from measured findings:
 | Citations and factual support | [PENDING: automated and human checks] | [PENDING] |
 | User comprehension and usability | [PENDING: study or follow-up study] | [PENDING] |
 | Quotas, deployment, and cost | [PENDING: monitoring, resource sizing, alternatives] | [PENDING] |
+| User interface and front-end | Redesign the interface and separate the front-end from the Python back-end: expose retrieval and generation as an API and build the UI in a dedicated web framework (for example Next.js), with better source display, streaming answers, and mobile support | Current UI is a single Streamlit app; Streamlit is suited to prototypes rather than a production product |
+| Chat model flexibility | Add a provider-neutral model layer so the chat model can be switched by configuration among Gemini, OpenAI, xAI, and open-weight models (hosted or self-hosted), with the same prompt and evaluation run on each | Currently only Gemini models are offered (Section 3.3); needed to avoid vendor lock-in and to compare cost and quality |
+| Hybrid retrieval | Combine dense BGE-M3 vectors with keyword or sparse search, since many questions contain exact terms such as law names, article numbers, and form names; consider metadata filters (for example by source host or document type) | Context precision was low in the evaluation; whether keyword matching helps is untested |
+| Authentication, rate limiting, and privacy | Add real user authentication, per-user rate limits, and a reviewed privacy and data-retention policy for questions sent to external providers | Current browser confirmation and caching are process-local (Section 8.1) |
+| Monitoring and continuous evaluation | Log retrieval, latency, errors, and token usage; keep the evaluation set and RAGAS scoring as a repeatable regression test that runs after each change to the corpus, prompt, or model | The evaluation set exists (50 questions) but is run manually |
 
 ### 8.3 Conclusion
 
