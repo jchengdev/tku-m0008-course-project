@@ -306,16 +306,17 @@ written:
 
 ### 4.1 Functional integration
 
-The application consists of the user-facing Streamlit UI and a separate
+The application consists of the user-facing Streamlit app and a separate
 Ingestor. Qdrant stores indexed vectors and document metadata. Gemini provides
-chat generation and PDF embeddings; BGE-M3 embeddings for crawled records are
-generated locally or, for queries, through a configured remote service such
-as Modal.
+chat generation. Embeddings come from one of two alternative services: Modal
+(BGE-M3, Ingestor Mode) or the Gemini Embedding API (Files Mode). The Ingestor
+embeds documents with a local BGE-M3 model; Modal is used only for queries.
 
 ![High-level functional integration of the user, app, ingestor, and services](functional-integration.png)
 
-*Figure 6. Simplified functional integration. The Modal path is conditional
-on the remote BGE-M3 backend. Editable source:
+*Figure 6. Simplified functional integration. The remote embeddings box groups
+Modal (BGE-M3) and the Gemini Embedding API as alternatives, one per mode;
+Gemini Chat is the generation model. Editable source:
 [functional-integration.md](functional-integration.md).*
 
 ![High-level architecture showing Files Mode and Ingestor Mode](high_level_architecture.png)
@@ -327,11 +328,13 @@ on the remote BGE-M3 backend. Editable source:
 
 | Component | Role | Supporting implementation |
 |---|---|---|
-| Streamlit UI | Configuration, retrieval initialization, chat, and optional diagnostics | [app.py](../app.py), [ui.py](../src/ui.py), [sidebar.py](../src/sidebar.py) |
+| Streamlit app | Configuration, retrieval initialization, chat, and optional diagnostics | [app.py](../app.py), [ui.py](../src/ui.py), [sidebar.py](../src/sidebar.py) |
 | Ingestor | Reads previously crawled JSONL, embeds chunks, and uploads them | [ingestion/processor.py](../ingestion/processor.py) |
 | Qdrant | Stores and searches vector collections and payloads | [retrieval/collections.py](../src/retrieval/collections.py) |
-| Gemini | Chat generation and PDF/query embeddings for Files Mode | [retrieval/factory.py](../src/retrieval/factory.py), [retrieval/gemini_pdf.py](../src/retrieval/gemini_pdf.py) |
-| BGE-M3 / optional Modal endpoint | BGE-M3 embeddings for ingested content and queries | [retrieval/bge.py](../src/retrieval/bge.py), [modal_bge.py](../services/modal_bge/modal_bge.py) |
+| Retrieval orchestrator | Decides which retrieval path to build (Files Mode or Ingestor Mode), asks the user to confirm initialization, checks the selected Qdrant collection, resets the chat if the index changes, and returns the ready RAG system | [retrieval/controller.py](../src/retrieval/controller.py) |
+| Gemini | Chat generation, and PDF and query embeddings for Files Mode | [retrieval/factory.py](../src/retrieval/factory.py), [retrieval/gemini_pdf.py](../src/retrieval/gemini_pdf.py) |
+| BGE-M3 | Local BGE-M3 embeds crawled documents in the Ingestor; queries can use a local model or the remote Modal endpoint | [retrieval/bge.py](../src/retrieval/bge.py) |
+| Modal endpoint (optional) | Remote service that serves BGE-M3 query embeddings | [services/modal_bge/modal_bge.py](../services/modal_bge/modal_bge.py) |
 
 The Streamlit resource cache can reuse compatible resources within an app
 process. Initialization confirmation is scoped to a browser ID stored in
@@ -347,7 +350,7 @@ The following diagrams show the shared app connection and the network paths
 specific to each retrieval mode. Files Mode and Ingestor Mode are alternatives;
 only the selected mode is used for a question.
 
-![Shared browser, Streamlit UI, cache, and Gemini chat connections](network_shared.png)
+![Shared browser, Streamlit app, cache, and Gemini chat connections](network_shared.png)
 
 *Figure 8. Shared app connection. Editable source:
 [network-architecture.md](network-architecture.md).*
@@ -365,48 +368,45 @@ remote query-embedding backends. Editable source:
 
 ### 4.4 Design decisions and trade-offs
 
-The table below is a starting point for the team's rationale, not a substitute
-for documenting the actual selection process.
+The table records the main decisions and the reasons behind them.
 
-| Decision | Candidate rationale to confirm | Trade-off / question to discuss |
+| Decision | Rationale | Trade-off / question to discuss |
 |---|---|---|
-| Free-tier or low-cost services | [PENDING: actual budget constraint and decision] | Quotas, availability, and potential costs |
-| Qdrant vector storage | [PENDING: why Qdrant was chosen] | Hosted service dependency and collection limits |
-| Gemini chat and PDF embeddings | [PENDING: model selection and alternatives] | API quotas, usage costs, and external data processing |
-| BGE-M3 for crawled records | [PENDING: rationale and evidence] | Model resource needs and embedding compatibility |
+| Free-tier or low-cost services | The team had no budget. Modal and Google Cloud stayed within their free tiers. | Quotas, availability, and potential costs |
+| Qdrant vector storage | Qdrant offers a free-tier cluster (Seoul, 1 node, 0.5 vCPU, 1 GiB RAM, 4 GiB disk). It stores vectors with payloads, searches by cosine similarity, and serves both modes. | Small free cluster in a single region; hosted service dependency and collection limits |
+| Gemini chat and PDF embeddings | Familiarity with Gemini and Google Cloud. The free chat quota of Gemini 4 Hydrogen was too low, so the team downgraded to gemini-3.5-flash-lite. | Lower-tier chat model for quota reasons; API quotas, usage costs, and external data processing |
+| BGE-M3 for crawled records | The team first used ChromaDB, then found that Qdrant with Modal and BGE-M3 worked better; the main reason was the free tier. BGE-M3 is also multilingual, so English questions can match Chinese passages, and it handles long inputs (8,192 tokens in the Ingestor). No formal model comparison was run. | Model resource needs and embedding compatibility |
 | Local or remote BGE-M3 queries | Deployment flexibility | Local compute versus remote latency and dependency |
-| Browser-scoped initialization confirmation | [PENDING: motivation and confirmation trade-off] | Process-local state and user interaction overhead |
+| Browser-scoped initialization confirmation | Before caching was added, every app load re-ran retrieval initialization and reprocessed the Gemini embeddings, consuming the free tier. Initialization now needs an explicit confirmation, remembered per browser across refreshes and tabs. | Process-local state and user interaction overhead |
 
-> **PENDING:** Cite sources for any free-tier, model capability, or pricing
-> claims. Record the options actually considered; do not imply a formal
-> comparison that did not occur.
+Free-tier limits are unclear in practice. The actual quota limits, especially ingress and egress, are not precisely known and would need further analysis under production load to determine.
 
 ## 5. Application Demonstration
 
-This section should demonstrate a typical user journey. It illustrates how the
-interface is used; screenshots alone do not establish overall system accuracy.
+This section walks through a typical user journey in the deployed application (https://tku-m0008-course-project.streamlit.app), captured on December 18, 2026. The screenshots illustrate how the interface is used; they do not establish overall system accuracy (Section 7).
 
-1. Select the retrieval index and collection and initialize retrieval if
-   confirmation is required.
-2. Submit a representative question about an indexed official source.
-3. Inspect the streamed answer and its source citation.
-4. Demonstrate a question for which the selected material is insufficient.
+1. Open the sidebar, select the retrieval index and collection, and click Initialize retrieval (Figure 11).
+2. Submit a question about the indexed official sources and read the streamed answer with its file and page citations (Figure 12).
+3. Ask a question the indexed material does not cover; the app says so instead of guessing (Figure 13).
 
-> **IMAGE PLACEHOLDER — Figure 11:** [PENDING: screenshot of retrieval selection
-> and initialization. Caption and date.]
+![Screenshot of the sidebar before initialization](miscellaneous/tutorial_initialize.png)
 
-> **IMAGE PLACEHOLDER — Figure 12:** [PENDING: screenshot of a question, answer,
-> and supporting source. Redact personal or sensitive content.]
+*Figure 11. Retrieval selection and initialization. The sidebar shows the retrieval index (Crawled records · BGE-M3, remote), the collection tku_admin_scraped_bge_m3_v1, the chat model (Gemini 3.5 Flash Lite), and the Initialize retrieval button. The main panel notes that no query is embedded until a question is submitted. Captured December 18, 2026.*
 
-> **IMAGE PLACEHOLDER — Figure 13:** [PENDING: screenshot of an
-> insufficient-information case, if demonstrated.]
+![Screenshot of a question and a cited answer](miscellaneous/tutorial_QA.png)
 
-| Demonstration item | Content to fill |
+*Figure 12. A question and its streamed answer. Each statement ends with the source file name and page number, and the answer continues below the visible area. Captured December 18, 2026.*
+
+![Screenshot of an insufficient-information reply](miscellaneous/tutorial_QA_no_info_case.png)
+
+*Figure 13. End of the previous answer, followed by a question that the indexed documents do not cover. The app replies that the provided documents do not contain the information. Captured December 18, 2026.*
+
+| Demonstration item | Content |
 |---|---|
-| Question and selected retrieval mode | [PENDING] |
-| Source used and access date | [PENDING] |
-| What the answer shows | [PENDING: verify against source] |
-| Important caveat | [PENDING] |
+| Question and selected retrieval mode | Q1: "Which medical items or cosmetic procedures are explicitly excluded from NHI coverage?" Q2: "Can a hospital in Taiwan refuse to treat an emergency patient if the patient cannot pay right away or is not yet enrolled?" Both were asked in Ingestor Mode (Crawled records · BGE-M3 remote, collection tku_admin_scraped_bge_m3_v1, Gemini 3.5 Flash Lite). |
+| Source used and access date | Q1 cites two PDFs from the crawled collection: dl-51939-22c20553daad430ea05c073d00b44b53-3.pdf (page 58) and (檔案下載)全民健保第二期規劃報告(上)電子書.pdf (page 290). Captured December 18, 2026. |
+| What the answer shows | Q1: a list of services excluded because other laws or government budgets cover them, each with a file and page citation. Q2: the app states that the provided documents contain no information on the question. |
+| Important caveat | These are single illustrative cases, not evidence of accuracy. The Q2 reply means the retrieved passages did not cover the question, not that no rule exists. |
 
 ## 6. Evaluation Methodology — Proposed
 
