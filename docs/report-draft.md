@@ -60,42 +60,96 @@ user comprehension, remains to be evaluated.
 
 ### 2.1 Problem and intended users
 
-The project is intended to make official healthcare and administrative
-information easier to explore through natural-language questions. A key design
-goal is to connect answers to source documents so that users can inspect the
-supporting material. The system is an information aid, not a substitute for an
-official decision, professional advice, or a user's own source verification.
+The intended users are international students in Taiwan who are adapting to a
+new healthcare system and administrative environment. Official sources, such
+as laws, regulations, and agency pages, are written to be authoritative, so
+they can be long, formal, and difficult to read. A student who must locate and
+interpret the relevant passage in a lengthy document, possibly in an unfamiliar
+language, faces a considerable burden. The project's preliminary presentation
+illustrated this with a long National Health Insurance Act page from the
+national laws and regulations database.
 
-> **PENDING:** Provide evidence for the stated user problem, define the
-> intended user group and languages, and describe at least one realistic
-> healthcare task and one administrative task.
+A concrete example from the team's own search illustrates the problem. The
+question was whether dental scaling and a simple extraction can be claimed in
+the same visit under NHI. A general web search returned a generated English
+overview that cited the NHI administration website (Figure 1). The underlying
+rules, however, are in the official NHI medical service payment standard for
+dentistry, a 17-page Traditional Chinese PDF made up of dense tables of
+procedure codes, conditions, and revision markings (Figure 2). Locating and
+interpreting the relevant entry in such a document requires reading Chinese and
+understanding how the payment tables are organized. (The generated overview was
+not checked for accuracy; the example is meant only to show the access
+barrier.)
+
+![Google search result with a generated overview for an NHI dental billing question](miscellaneous/motivation_google_search.png)
+
+*Figure 1. Example web search for an NHI dental billing question. The generated
+overview cites the NHI administration website.*
+
+![First page of the NHI medical service payment standard for dentistry](miscellaneous/motivation_nhi_payment_standard.png)
+
+*Figure 2. First page of the official NHI medical service payment standard for
+dentistry (Part 3), a Traditional Chinese PDF of 17 pages with dense tables.*
+
+The project is therefore motivated by understanding as well as retrieval: users
+should be able to ask a question in natural language and receive an
+explanation connected to the source documents, so that they can inspect the
+supporting material. The scope covers healthcare, NHI, and other administrative
+procedures. The system is an information aid, not a substitute for an official
+decision, professional advice, or a user's own source verification.
 
 ### 2.2 Why use an LLM and RAG?
 
-A language model can generate a natural-language response to a question.
-Retrieval provides document context for that response, making it possible to
-ask the model to answer using selected sources rather than relying solely on
-its prior knowledge. Retrieval does not guarantee that the selected passages
-are correct or complete, nor that the model will faithfully use them.
+A large language model (LLM) is a deep-learning model for natural language
+processing, which places it at the intersection of natural language processing,
+machine learning, and deep learning within artificial intelligence [7]. An LLM
+can restate and explain text in natural language, which is useful when official
+wording is difficult to understand. An LLM alone, however, answers from its
+prior knowledge, which may be outdated or unrelated to the user's specific
+official sources.
 
-> **PENDING:** Support the explanation with appropriate references, and
-> explain why this approach was selected over alternatives considered by the
-> team. Distinguish intended behavior from experimentally demonstrated
-> behavior.
+Retrieval-augmented generation (RAG) [9] addresses part of this problem. In a
+simple RAG pipeline, source documents are split into chunks and converted to
+embeddings stored in a vector database; for a question, the most relevant
+chunks are retrieved and passed to an LLM, which generates the response [8].
+The model can thus be asked to answer from selected sources, and the system can
+show which documents were used, supporting verification. Retrieval does not
+guarantee that the selected passages are correct or complete, nor that the
+model will use them faithfully; these are evaluated in Section 6.
+
+The preliminary presentation highlighted two further reasons for using this
+approach. The first is *flexibility*: the same pipeline can answer questions
+across healthcare and administrative topics, and new sources can be added by
+indexing them rather than by writing rules for each question. The second is
+*ease of use*: users can ask in ordinary language instead of navigating
+websites and keyword searches. These are intended benefits that the evaluation
+has yet to test.
+
+The project also used managed, free-tier services where practical, which shaped
+the choice of a hosted language model and vector database (see Section 4 and the
+API quota discussion).
 
 ### 2.3 Objectives and requirements
 
-| Objective / requirement | How it will be assessed | Status |
+The project has five objectives. Each is linked to the evaluation method that
+assesses it (Section 6) and the section that reports the outcome (Section 7).
+
+| Objective / requirement | How it is assessed | Method / results |
 |---|---|---|
-| Provide answers grounded in indexed sources | Answer correctness and grounding review | [PENDING] |
-| Help users find supporting sources | Citation presence, validity, relevance, and support | [PENDING] |
-| Support understanding of official information | Comprehension questions, if a user study is feasible | [PENDING] |
-| Provide a usable question-answering interface | Task observations and, if feasible, SUS | [PENDING] |
-| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | [PENDING] |
+| Provide answers grounded in indexed sources | Answer correctness and grounding review | 6.2 / 7.1 |
+| Help users find supporting sources | Citation presence, validity, relevance, and support | 6.3 / 7.2 |
+| Support understanding of official information | Comprehension questions, if a user study is feasible | 6.4 / 7.3 |
+| Provide a usable question-answering interface | Task observations and, if feasible, SUS | 6.4 / 7.3 |
+| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | 7.4 |
 
 The preliminary presentation identified accuracy and user comprehension as
-success metrics. For the final evaluation, comprehension should be treated as
-distinct from interface usability and task completion time.
+success metrics. For the final evaluation, comprehension is treated as distinct
+from interface usability and task completion time.
+
+> **PENDING:** Before submission, check that every objective above has a
+> completed method (Section 6) and reported result (Section 7), and that the
+> evaluation workbook (`tests/user_flow/TKU_M0008_RAG_Evaluation_Suite.xlsx`)
+> covers each of them.
 
 ## 3. Data and Methodology
 
@@ -166,7 +220,7 @@ document passages are included as context; prior chat history is not.
 
 ![User flow from retrieval initialization to a streamed answer](user_flows.png)
 
-*Figure 1. User flow and the two index-preparation paths. Editable source:
+*Figure 3. User flow and the two index-preparation paths. Editable source:
 [user-flows.md](user-flows.md).*
 
 > **PENDING:** Add the exact chat model, retrieval settings, collection
@@ -185,13 +239,13 @@ as Modal.
 
 ![High-level functional integration of the user, app, ingestor, and services](functional-integration.png)
 
-*Figure 2. Simplified functional integration. The Modal path is conditional
+*Figure 4. Simplified functional integration. The Modal path is conditional
 on the remote BGE-M3 backend. Editable source:
 [functional-integration.md](functional-integration.md).*
 
 ![High-level architecture showing Files Mode and Ingestor Mode](high_level_architecture.png)
 
-*Figure 3. High-level architecture and the two retrieval paths. Editable source:
+*Figure 5. High-level architecture and the two retrieval paths. Editable source:
 [high-level-architecture.md](high-level-architecture.md).*
 
 ### 4.2 Key components
@@ -220,17 +274,17 @@ only the selected mode is used for a question.
 
 ![Shared browser, Streamlit UI, cache, and Gemini chat connections](network_shared.png)
 
-*Figure 4. Shared app connection. Editable source:
+*Figure 6. Shared app connection. Editable source:
 [network-architecture.md](network-architecture.md).*
 
 ![Files Mode connections to local PDFs, Gemini embeddings, and Qdrant](network_files_mode.png)
 
-*Figure 5. Files Mode network integrations. Editable source:
+*Figure 7. Files Mode network integrations. Editable source:
 [network-architecture.md](network-architecture.md).*
 
 ![Ingestor Mode connections to BGE-M3, Qdrant, and optional external services](network_ingestor_mode.png)
 
-*Figure 6. Ingestor Mode network integrations, including alternative local and
+*Figure 8. Ingestor Mode network integrations, including alternative local and
 remote query-embedding backends. Editable source:
 [network-architecture.md](network-architecture.md).*
 
@@ -263,13 +317,13 @@ interface is used; screenshots alone do not establish overall system accuracy.
 3. Inspect the streamed answer and its source citation.
 4. Demonstrate a question for which the selected material is insufficient.
 
-> **IMAGE PLACEHOLDER — Figure 7:** [PENDING: screenshot of retrieval selection
+> **IMAGE PLACEHOLDER — Figure 9:** [PENDING: screenshot of retrieval selection
 > and initialization. Caption and date.]
 
-> **IMAGE PLACEHOLDER — Figure 8:** [PENDING: screenshot of a question, answer,
+> **IMAGE PLACEHOLDER — Figure 10:** [PENDING: screenshot of a question, answer,
 > and supporting source. Redact personal or sensitive content.]
 
-> **IMAGE PLACEHOLDER — Figure 9:** [PENDING: screenshot of an
+> **IMAGE PLACEHOLDER — Figure 11:** [PENDING: screenshot of an
 > insufficient-information case, if demonstrated.]
 
 | Demonstration item | Content to fill |
@@ -403,7 +457,7 @@ cautiously.
 | Citations relevant / supporting associated claims | [PENDING] | [PENDING] |
 | Failures and quota errors | [PENDING] | [PENDING] |
 
-> **FIGURE PLACEHOLDER — Figure 10:** [PENDING: latency distribution or other
+> **FIGURE PLACEHOLDER — Figure 12:** [PENDING: latency distribution or other
 > relevant chart; include units, sample sizes, and cold/warm conditions.]
 
 ### 7.3 User comprehension and experience
@@ -507,6 +561,9 @@ Potential limitations to assess and distinguish from measured findings:
 4. [PENDING: Streamlit, Qdrant, Gemini, BGE-M3, and Modal documentation.]
 5. [PENDING: RAGAS and SUS sources, if these methods are used.]
 6. [PENDING: official pricing and quota pages, plans, and access dates.]
+7. GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
+8. BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
+9. P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
 
 ## Appendices
 
