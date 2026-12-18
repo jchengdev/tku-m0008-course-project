@@ -19,25 +19,25 @@ flowchart TB
 
     subgraph FilesMode["Files Mode"]
         direction LR
-        LocalFiles["Local PDF files"] --> FileIndex["Gemini: read, chunk, embed and sync files"]
-        FileIndex -->|"index vectors"| FilesCollection[("Qdrant Files collection")]
-        GemEmbed["Gemini Embedding<br/>(query vector)"]
+        LocalFiles["Local PDF files"] --> FileChunk["Read and chunk locally"] --> FileEmbed["Gemini Embedding<br/>(document embeddings)"]
+        FileEmbed -->|"index vectors"| FilesCollection[("Qdrant Files collection")]
+        GemEmbed["Gemini Embedding<br/>(query embedding)"]
     end
 
     subgraph BGEMode["Ingestor Mode"]
         direction LR
-        Corpus["Pre-crawled JSONL corpus"] --> Ingestor["Ingestor"] --> IngestModel["Local BGE-M3<br/>document embeddings"]
+        Corpus["Pre-crawled JSONL corpus"] --> Ingestor["Ingestor"] --> IngestModel["Local BGE-M3<br/>(document embeddings)"]
         IngestModel -->|"index vectors"| BGECollection[("Qdrant BGE-M3 collection")]
         BGEBackend{"Query embedding backend"}
-        BGEBackend -->|"local"| LocalBGE["Local BGE-M3 model"]
-        BGEBackend -->|"remote"| RemoteBGE["Modal endpoint<br/>(BGE-M3)"]
+        BGEBackend -->|"local"| LocalBGE["Local BGE-M3<br/>(query embedding)"]
+        BGEBackend -->|"remote"| RemoteBGE["Modal endpoint<br/>(BGE-M3 query embedding)"]
     end
 
     Orch -->|"Files Mode"| FilesMode
     Orch -->|"Ingestor Mode"| BGEMode
     FilesMode ~~~ BGEMode
 
-    FilesMode -->|"query embedding"| Search["Streamlit app: embed question,<br/>then search Qdrant"]
+    FilesMode -->|"query embedding"| Search["Streamlit app<br/>(embed question, then search Qdrant)"]
     BGEMode -->|"query embedding"| Search
     Search -->|"search with query vector"| FilesMode
     FilesMode -->|"top 4 chunks"| Search
