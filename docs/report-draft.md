@@ -155,21 +155,39 @@ from interface usability and task completion time.
 
 ### 3.1 Source selection and collection
 
-The preliminary presentation considered public official information, including
-healthcare and legal information. The final corpus and collection process must
-be documented explicitly. Public availability alone does not establish that
-every form of collection or reuse is permitted.
+The corpus is a simple, best-effort collection of public pages and documents
+from Taiwanese official health and legal websites, gathered with a custom
+crawler. The sources are listed in the project's
+[main.json](../data/sources/main.json) configuration. The initial scope of
+websites was wider, but the team reduced it once this list was judged
+sufficient. Public availability alone does not establish that every form of
+reuse is permitted; the team did not review the terms of use of each site.
 
-| Source / organization | Topics and format | Selection rationale | Collection and reuse checks | Accessed / last checked |
-|---|---|---|---|---|
-| [PENDING: official source and URL] | [PENDING] | [PENDING] | [PENDING: terms, applicable policy, robots.txt where relevant] | [PENDING] |
-| [PENDING: official source and URL] | [PENDING] | [PENDING] | [PENDING] | [PENDING] |
+| Group | Hosts | How it was used |
+|---|---|---|
+| Approved hosts | `www.mohw.gov.tw`, `mohw.gov.tw`, `dep.mohw.gov.tw`, `www.nhi.gov.tw`, `nhi.gov.tw`, `data.nhi.gov.tw`, `mohwlaw.mohw.gov.tw` | Crawled to depth 2 from the seed pages for the Ministry of Health and Welfare (MOHW), the National Health Insurance Administration (NHI) and MOHW's legal database |
+| Leaf host | `law.moj.gov.tw` (Laws & Regulations Database) | Linked laws are collected but not crawled further; a link to one extends the crawl to depth 3 |
+| File host | `media.nhi.gov.tw` | NHI attachments (PDF files) |
 
-> **PENDING:** Describe who collected each dataset, the collection dates,
-> languages, inclusion and exclusion criteria, refresh policy, and any source
-> access or reuse restrictions. Distinguish a source shown in the midterm from
-> a source actually included in the final corpus. The separate Ingestor reads
-> already-crawled JSONL; it does not itself crawl websites.
+Collection took place around November 28. Some NHI pages could not be crawled:
+the crawler received HTTP rejections (for example from Cloudflare protection)
+even though the sites' robots.txt files permitted crawling in principle. The
+important NHI documents were therefore collected directly from their attachment
+URLs instead. The
+configuration also lists a set of directly specified laws, regulations and
+attachments, plus eight unverified candidate laws that are excluded by default.
+
+The scraper applied a few simple rules:
+
+- **Language:** only the Chinese-language pages were kept; the English versions
+  were skipped to reduce the corpus size. BGE-M3 is multilingual, so English
+  questions can still match Chinese passages.
+- **Size limits:** a maximum of 200,000 characters per document and 30 MB per
+  file, chosen to avoid collecting more than needed.
+- **Deduplication:** duplicate documents were removed.
+- **Not done:** no further cleaning or topic filtering, and no refresh
+  schedule. The corpus is a snapshot, so it may not reflect later changes to the
+  official sources.
 
 ### 3.2 Source preparation and indexing
 
@@ -189,18 +207,24 @@ size and overlap are configurable in the Ingestor; unverified candidate
 records are excluded by default. The Ingestor supports a local JSONL file or a
 Google Cloud Storage object and stores a local resume checkpoint.
 
-> **PENDING:** Record the actual dataset and run configuration used in the
-> study. Explain any cleaning, deduplication, source metadata, skipped
-> records, and deviations from defaults.
+For the evaluated crawl, the Ingestor's preview reported 17,261 valid records,
+of which 17,253 were selected (8 unverified candidate records were excluded and
+none were empty). The selected text contained 230,964,109 characters, which at
+1,000-character chunks with 200-character overlap gives an estimated 315,953
+chunks. Most records come from the crawled sites (17,228 records in the `gov`
+section) and 25 from directly specified sources.
 
-| Corpus measure | Files Mode | Ingestor Mode |
-|---|---|---|
-| Data collection date / version | [PENDING] | [PENDING] |
-| Sources / documents | [PENDING] | [PENDING] |
-| Selected records / PDF pages | [PENDING] | [PENDING] |
-| Indexed chunks / Qdrant points | [PENDING] | [PENDING] |
-| Chunk size and overlap used | [PENDING: confirm] | [PENDING] |
-| Languages / topic distribution | [PENDING] | [PENDING] |
+The Qdrant dashboard confirms that the Ingestor Mode collection
+`tku_admin_scraped_bge_m3_v1` holds 315,953 points (1,024-dimension cosine
+vectors), exactly the Ingestor's estimate, so every selected chunk was indexed.
+A later re-run of the Ingestor read all 17,261 records and skipped every one
+of them in 36 seconds, embedding nothing, which confirms that the resume
+checkpoint matched the finished index. The Files Mode collection
+`tku_admin_pdf_gemini_embedding_001_v1` holds 921 points (3,072-dimension
+cosine vectors) from the sample files hardcoded in the repository. Files Mode
+is a secondary showcase of the PDF path; the evaluation in this report uses the
+Ingestor Mode collection. Both collections are in the same Qdrant Cloud
+cluster, hosted in the Seoul region.
 
 ### 3.3 Question-answering procedure
 
@@ -223,9 +247,60 @@ document passages are included as context; prior chat history is not.
 *Figure 3. User flow and the two index-preparation paths. Editable source:
 [user-flows.md](user-flows.md).*
 
-> **PENDING:** Add the exact chat model, retrieval settings, collection
-> versions, and prompt configuration used for evaluation. Clarify any
-> differences between the figure's labels and the deployed interface.
+Configuration used for the evaluation:
+
+| Setting | Value |
+|---|---|
+| Retrieval path | Ingestor Mode |
+| Qdrant collection | `tku_admin_scraped_bge_m3_v1` (315,953 points) |
+| Query embedding | BGE-M3 (1,024 dimensions) through the remote Modal endpoint |
+| Retrieved chunks per question | 4, by cosine similarity [10] |
+| Chat model | `gemini-3.5-flash-lite` (the application default) |
+| Prompt | Fixed template: answer using only the provided context, cite the source title and URL (web content) or file name and page (PDF), and say so if the context does not contain the answer |
+| Other generation settings | Library defaults; no temperature or other parameters are set in the code |
+
+### 3.4 Observation: Ingestor slowness
+
+Indexing the crawled corpus was by far the slowest step of the project. The
+Ingestor estimated about 316,000 chunks. Early in the run (Figure 4), after
+5 h 37 min it had embedded about 6,000 chunks, roughly 0.3 chunks per second,
+and projected another 11 days to finish. In total, indexing took the team more
+than 10 days across resumed runs. The local resume checkpoint allowed the job
+to continue after interruptions: the final run (Figure 5) reports 72,362 chunks
+embedded and uploaded in 1 day 16 h, with 14,075 records skipped (mostly records
+already processed in earlier runs).
+
+![Ingestor progress early in indexing, with an estimated 11 days remaining](miscellaneous/ingestor_slowness_snapshot_ongoing.png)
+
+*Figure 4. Ingestor progress early in indexing: 20,078 of 315,953 chunks
+counted as processed (including previously completed records), 6,035 chunks
+newly embedded in 5 h 37 min, and an estimated 11 days remaining.*
+
+![Ingestor completion summary for the final run](miscellaneous/ingestor_slowness_snapshot_end.jpg)
+
+*Figure 5. Ingestor completion summary of the final run: 3,186 records
+indexed, 14,075 skipped, and 72,362 chunks upserted into the collection in
+1 day 16 h.*
+
+This duration was the main reason the team did not try to expand or change the
+dataset once indexing was underway. The cause of the slowness was not
+investigated. The following are untested hypotheses based on how the code is
+written:
+
+- **CPU embedding.** The Ingestor loads BGE-M3, a large multilingual
+  model, in the Ingestor process in full precision (`use_fp16=False`) and
+  sets no device. Without a GPU, embedding about 316,000 chunks of up to
+  1,000 characters would be slow.
+- **Small sequential batches.** Chunks are embedded in batches of 8, and the
+  Ingestor alternates between embedding and uploading, so neither step overlaps
+  with the other. The Modal service used for remote embedding likewise accepts
+  at most 8 texts per request and runs on 4 CPU cores without a GPU.
+- **Upload latency.** Each upload of 64 points waits for the cloud Qdrant
+  cluster to confirm, over HTTPS rather than gRPC, and the cluster is hosted in an AWS Asia-Pacific (Seoul) region, which may be
+  far from the machine running the job.
+- **Corpus size and redundancy.** The crawl was not cleaned beyond duplicate
+  removal, so repeated page furniture and near-duplicate pages may have
+  inflated the number of chunks.
 
 ## 4. System Architecture and Design Decisions
 
@@ -239,13 +314,13 @@ as Modal.
 
 ![High-level functional integration of the user, app, ingestor, and services](functional-integration.png)
 
-*Figure 4. Simplified functional integration. The Modal path is conditional
+*Figure 6. Simplified functional integration. The Modal path is conditional
 on the remote BGE-M3 backend. Editable source:
 [functional-integration.md](functional-integration.md).*
 
 ![High-level architecture showing Files Mode and Ingestor Mode](high_level_architecture.png)
 
-*Figure 5. High-level architecture and the two retrieval paths. Editable source:
+*Figure 7. High-level architecture and the two retrieval paths. Editable source:
 [high-level-architecture.md](high-level-architecture.md).*
 
 ### 4.2 Key components
@@ -274,17 +349,17 @@ only the selected mode is used for a question.
 
 ![Shared browser, Streamlit UI, cache, and Gemini chat connections](network_shared.png)
 
-*Figure 6. Shared app connection. Editable source:
+*Figure 8. Shared app connection. Editable source:
 [network-architecture.md](network-architecture.md).*
 
 ![Files Mode connections to local PDFs, Gemini embeddings, and Qdrant](network_files_mode.png)
 
-*Figure 7. Files Mode network integrations. Editable source:
+*Figure 9. Files Mode network integrations. Editable source:
 [network-architecture.md](network-architecture.md).*
 
 ![Ingestor Mode connections to BGE-M3, Qdrant, and optional external services](network_ingestor_mode.png)
 
-*Figure 8. Ingestor Mode network integrations, including alternative local and
+*Figure 10. Ingestor Mode network integrations, including alternative local and
 remote query-embedding backends. Editable source:
 [network-architecture.md](network-architecture.md).*
 
@@ -317,13 +392,13 @@ interface is used; screenshots alone do not establish overall system accuracy.
 3. Inspect the streamed answer and its source citation.
 4. Demonstrate a question for which the selected material is insufficient.
 
-> **IMAGE PLACEHOLDER — Figure 9:** [PENDING: screenshot of retrieval selection
+> **IMAGE PLACEHOLDER — Figure 11:** [PENDING: screenshot of retrieval selection
 > and initialization. Caption and date.]
 
-> **IMAGE PLACEHOLDER — Figure 10:** [PENDING: screenshot of a question, answer,
+> **IMAGE PLACEHOLDER — Figure 12:** [PENDING: screenshot of a question, answer,
 > and supporting source. Redact personal or sensitive content.]
 
-> **IMAGE PLACEHOLDER — Figure 11:** [PENDING: screenshot of an
+> **IMAGE PLACEHOLDER — Figure 13:** [PENDING: screenshot of an
 > insufficient-information case, if demonstrated.]
 
 | Demonstration item | Content to fill |
@@ -457,7 +532,7 @@ cautiously.
 | Citations relevant / supporting associated claims | [PENDING] | [PENDING] |
 | Failures and quota errors | [PENDING] | [PENDING] |
 
-> **FIGURE PLACEHOLDER — Figure 12:** [PENDING: latency distribution or other
+> **FIGURE PLACEHOLDER — Figure 14:** [PENDING: latency distribution or other
 > relevant chart; include units, sample sizes, and cold/warm conditions.]
 
 ### 7.3 User comprehension and experience
@@ -513,7 +588,15 @@ Potential limitations to assess and distinguish from measured findings:
   An ambiguous follow-up may therefore retrieve irrelevant passages or lack
   the information needed to answer, even when earlier turns clarify it.
 - The indexed sources may be incomplete, stale, unavailable, or outside the
-  language and topic coverage needed by a user.
+  language and topic coverage needed by a user. The corpus is a one-time
+  snapshot, and some pages could not be collected because of HTTP rejections.
+- Indexing the crawled corpus took more than 10 days (Section 3.4), which
+  discouraged changing or expanding the dataset. The cause was not
+  investigated, so refreshing or extending the index is costly until it is
+  understood.
+- The number of retrieved chunks is fixed at 4 in the code and was not tuned
+  or compared with other values (Section 3.3), so it may be too low to cover
+  some questions or too high for others.
 - Retrieved chunks may omit necessary context; generated answers and citations
   can be incorrect or unsupported despite grounding instructions.
 - The application depends on external services, quotas, deployment settings,
@@ -535,7 +618,9 @@ Potential limitations to assess and distinguish from measured findings:
 | Limitation / opportunity | Proposed next step | Priority / evidence |
 |---|---|---|
 | Source coverage and freshness | [PENDING: refresh and monitoring approach] | [PENDING] |
-| Retrieval quality | [PENDING: chunking, retrieval, or reranking experiments] | [PENDING] |
+| Files Mode data source | Migrate the PDFs used by Files Mode from the sample files hardcoded in the repository to a Google Cloud Storage bucket | Files Mode currently indexes only 921 points from the sample files (Section 3.2) |
+| Ingestor throughput | Profile the Ingestor to find the bottleneck, then test GPU embedding, larger or overlapped batches, a closer Qdrant region or gRPC, and removing repeated page content before chunking; add incremental refresh for changed pages only | Observed: more than 10 days to index (Section 3.4); causes are untested hypotheses |
+| Retrieval quality | Test other numbers of retrieved chunks (k is fixed at 4), chunk size and overlap, and reranking; [PENDING: add experiments actually run] | k = 4 is a fixed setting that was not tuned (Section 3.3) |
 | Follow-up questions lack conversation context | [PENDING: assess context-aware retrieval and bounded conversation history in the generation prompt] | [PENDING] |
 | Citations and factual support | [PENDING: automated and human checks] | [PENDING] |
 | User comprehension and usability | [PENDING: study or follow-up study] | [PENDING] |
@@ -564,6 +649,7 @@ Potential limitations to assess and distinguish from measured findings:
 7. GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
 8. BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
 9. P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
+10. "Cosine similarity," Wikipedia: <https://en.wikipedia.org/wiki/Cosine_similarity>. Accessed December 18, 2026.
 
 ## Appendices
 
