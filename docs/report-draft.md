@@ -166,9 +166,8 @@ from interface usability and task completion time.
 
 The corpus is a simple, best-effort collection of public pages and documents
 from Taiwanese official health and legal websites, gathered with a custom
-crawler [5]. The sources are listed in the project's
-[main.json](../data/sources/main.json) configuration. The initial scope of
-websites was wider, but the team reduced it once this list was judged
+crawler [5]. The source configuration is listed in Appendix A. The initial
+scope of websites was wider, but the team reduced it once this list was judged
 sufficient. Public availability alone does not establish that every form of
 reuse is permitted; the team did not review the terms of use of each site.
 
@@ -256,17 +255,9 @@ document passages are included as context; prior chat history is not.
 *Figure 3. User flow and the two index-preparation paths. Editable source:
 [user-flows.md](user-flows.md).*
 
-Configuration used for the evaluation:
-
-| Setting | Value |
-| --- | --- |
-| Retrieval path | Ingestor Mode |
-| Qdrant collection | `tku_admin_scraped_bge_m3_v1` (315,953 points) |
-| Query embedding | BGE-M3 (1,024 dimensions) through the remote Modal endpoint |
-| Retrieved chunks per question | 4, by cosine similarity [8] |
-| Chat model | `gemini-3.5-flash-lite` (the application default) |
-| Prompt | Fixed template: answer using only the provided context, cite the source title and URL (web content) or file name and page (PDF), and say so if the context does not contain the answer |
-| Other generation settings | Library defaults; no temperature or other parameters are set in the code |
+The evaluation used Ingestor Mode, BGE-M3 embeddings and Gemini, retrieving up
+to four passages by cosine similarity [8]. The complete configuration and
+prompt are recorded in Appendix C.
 
 ### 3.4 Observation: Ingestor slowness
 
@@ -408,15 +399,15 @@ This section walks through a typical user journey in the deployed application (<
 2. Submit a question about the indexed official sources and read the streamed answer with its file and page citations (Figure 12).
 3. Ask a question the indexed material does not cover; the app says so instead of guessing (Figure 13).
 
-![Screenshot of the sidebar before initialization](miscellaneous/tutorial_initialize.png)
+![Screenshot of the sidebar before initialization](../tests/user_flow/tutorial_initialize.png)
 
 *Figure 11. Retrieval selection and initialization. The sidebar shows the retrieval index (Crawled records · BGE-M3, remote), the collection tku_admin_scraped_bge_m3_v1, the chat model (Gemini 3.5 Flash Lite), and the Initialize retrieval button. The main panel notes that no query is embedded until a question is submitted. Captured December 18, 2026.*
 
-![Screenshot of a question and a cited answer](miscellaneous/tutorial_QA.png)
+![Screenshot of a question and a cited answer](../tests/user_flow/tutorial_QA.png)
 
 *Figure 12. A question and its streamed answer. Each statement ends with the source file name and page number, and the answer continues below the visible area. Captured December 18, 2026.*
 
-![Screenshot of an insufficient-information reply](miscellaneous/tutorial_QA_no_info_case.png)
+![Screenshot of an insufficient-information reply](../tests/user_flow/tutorial_QA_no_info_case.png)
 
 *Figure 13. End of the previous answer, followed by a question that the indexed documents do not cover. The app replies that the provided documents do not contain the information. Captured December 18, 2026.*
 
@@ -616,7 +607,7 @@ in Section 6.3, not all backend or browser overhead. P90 is the 90th
 percentile [15]: a summary of the slower end of the measurements. Here it uses
 the inclusive percentile calculation on the 19 warm runs.
 
-![Latency across the 20 evaluation trials](miscellaneous/evaluation_latency.png)
+![Latency across the 20 evaluation trials](../tests/debug_mode/evaluation_latency.png)
 
 *Figure 14. Total measured backend RAG timings across 20 evaluation trials
 (Q01–Q20) in Ingestor Mode (remote Modal BGE-M3 embeddings,
@@ -835,28 +826,37 @@ selected records contained 230,964,109 characters. The Ingestor Mode snapshot,
 dimensions); the Files Mode showcase collection
 `tku_admin_pdf_gemini_embedding_001_v1` holds 921 points.
 
-### Appendix B — Evaluation set and scoring rubrics
+### Appendix B — Evaluation workbook
 
-The 50 questions (40 labeled answerable and 10 labeled out of scope), reference
-answers, expected sources, RAG and no-RAG answers, citation fields, scores and
-error notes are in the `50_QA_Eval` sheet of
+The evaluation questions, reference answers, system responses, scores, timing
+log and user-study template are in
 [RAG_Evaluation_Suite.xlsx](RAG_Evaluation_Suite.xlsx).
-
-Answer correctness for questions labeled answerable is scored manually against
-the reference: 1 = fully correct, 0.5 = partially correct, and 0 = wrong or
-unsupported. For out-of-scope questions, the workbook records 1 for a refusal
-and 0 for an answer; Q43 has a partial safety-refusal score of 0.5. The
-overall score is the mean across all 50 questions. The provisional baseline
-scores and the remaining review items are described in Section 7.1.
 
 ### Appendix C — Experimental configuration
 
-**Retrieval:** Ingestor Mode, collection `tku_admin_scraped_bge_m3_v1`
-(315,953 points), BGE-M3 query embeddings through the remote Modal endpoint,
-and four chunks per question by cosine similarity.
+| Setting | Evaluation configuration |
+| --- | --- |
+| Retrieval path | Ingestor Mode |
+| Qdrant collection | `tku_admin_scraped_bge_m3_v1` (315,953 points) |
+| Query embedding | BGE-M3 (1,024 dimensions) through the remote Modal endpoint |
+| Retrieval | Up to four chunks by cosine similarity |
+| Chat model | `gemini-3.5-flash-lite` (the application default) |
+| Generation settings | Library defaults; the application does not set temperature or other parameters |
 
-**Generation:** `gemini-3.5-flash-lite` (the application default), with the
-fixed grounding prompt in Section 3.3 and library default settings.
+The application's fixed grounding prompt uses the following template. The
+placeholders are replaced with the retrieved document passages and current
+question:
+
+> You are a reliable administrative and healthcare assistant for international students in Taiwan.
+> Answer the user's question using ONLY the provided official document context below.
+> If the answer cannot be found in the context, state clearly that the provided documents do not contain that information—do not guess or hallucinate.
+> Always cite the source title and URL for web content, or the filename and page number for PDF content.
+>
+> Context: `{context}`
+>
+> Question: `{question}`
+>
+> Answer:
 
 **No-RAG baseline:** Questions answered without the app's retrieved passages.
 The model, prompt and search settings remain to be confirmed (Section 6.2).
@@ -871,14 +871,65 @@ cover 39 questions.
 runs. Results are from the December 18, 2026 workbook; the four provisional
 baseline score revisions are described in Section 7.1.
 
-### Appendix D — User study materials
+### Appendix D — Additional screenshots
 
-[PENDING or not conducted: consent, tasks, comprehension questions, and SUS
-instrument.]
+The following screenshots illustrate application behavior, configuration, and
+point-in-time service information. They are not a comprehensive assessment of
+answer quality, free-tier limits, performance, or project costs.
 
-### Appendix E — Additional diagrams and screenshots
+![Google Cloud quota dashboard comparing Gemini model request limits](../tests/GCP/quotas_switch_free_model.png)
 
-See Figure 3 (user flow and the two index-preparation paths; editable source
-[user-flows.md](user-flows.md)), Figure 6 (functional integration; editable
-source [functional-integration.md](functional-integration.md)), and Figures 4
-and 5 (Ingestor progress and completion screenshots).
+*Figure D.1. Google Cloud quota dashboard showing the free-tier request
+limits and usage displayed for the two Gemini models during testing. The
+capture date is unconfirmed; limits and usage may change.*
+
+![Modal dashboard showing usage of the BGE-M3 embedding service](miscellaneous/modal_API_snapshot.png)
+
+*Figure D.2. Modal dashboard showing BGE-M3 service usage during an early test
+on December 2, 2026. The displayed amount is a snapshot, not the total cost
+of the project or a cost-per-question estimate.*
+
+![Files Mode answering a question using local PDF documents](miscellaneous/files_mode_QA.png)
+
+*Figure D.3. Example question and response in Files Mode, with PDF source
+names and page numbers. This illustration does not establish answer accuracy;
+Files Mode was not part of the 50-question evaluation.*
+
+![Files Mode debug view showing a stored PDF text chunk](miscellaneous/files_mode_embeddings.png)
+
+*Figure D.4. Files Mode debug view of a stored PDF text chunk, its source page
+and identifier, and the 3,072-dimensional vector size.*
+
+![Ingestor Mode example with Gemini 4 Hydrogen selected](miscellaneous/ingestor_mode_Gemini_4_Hydrogen.png)
+
+*Figure D.5. Example Ingestor Mode response with remote BGE-M3 embeddings and
+Gemini 4 Hydrogen selected. This is an illustration, not the model
+configuration used for the reported evaluation.*
+
+![Modal configuration showing resources for the embedding service](miscellaneous/modal_free_tier.png)
+
+*Figure D.6. Modal service configuration showing a four-core CPU request,
+8,192 MiB of requested memory, and no GPU. These are service settings, not a
+statement of general free-tier limits.*
+
+![Modal dashboard showing embedding service performance metrics](miscellaneous/modal_metrics.png)
+
+*Figure D.7. Modal service metrics for calls, execution, queue time, and
+latency over the displayed period. The dashboard's end-to-end metric concerns
+the Modal service, not browser-to-answer latency for the complete application.*
+
+![Modal dashboard showing a list of embedding service requests](miscellaneous/modal_requests.png)
+
+*Figure D.8. Modal dashboard showing example embedding-service requests and
+their startup times, execution times, and response statuses. These are
+individual service calls, not a complete record of evaluation trials.*
+
+![Qdrant dashboard showing the two document collections](miscellaneous/qdrant_collections.png)
+
+*Figure D.9. Qdrant collections for Files Mode and Ingestor Mode, showing
+approximately 921 and 315,953 points respectively.*
+
+![Qdrant dashboard showing free-tier cluster resources and usage](miscellaneous/qdrant_free_tier.png)
+
+*Figure D.10. Qdrant free-tier cluster configuration and resource usage at
+the time of capture. Usage and service limits may change.*
