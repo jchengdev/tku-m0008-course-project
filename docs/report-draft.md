@@ -25,10 +25,21 @@
 
 ## Abstract
 
-> **PENDING — Write after completing the evaluation.** In approximately
-> [PENDING: word count] words, summarize the problem, intended users, approach,
-> evaluation, principal findings, and limitations. Do not claim improvements in
-> accuracy, comprehension, cost, or usability until they have been measured.
+International students in Taiwan may find official healthcare and
+administrative information difficult to locate and understand. This project
+developed a question-answering application that retrieves passages from
+official sources and uses a language model to generate explanations. Its
+evaluated Ingestor Mode combines multilingual BGE-M3 embeddings, Qdrant, and
+Gemini; a separate Files Mode supports local PDFs. The design uses managed
+services and free tiers, although indexing the corpus took more than 10 days.
+In a 50-question evaluation, the application scored 48.75% on questions
+labeled answerable, compared with a provisional 76.25% for Gemini prompted
+directly. It achieved a mean insufficient-information handling score of 95%
+on the 10 questions labeled out of scope. A separate RAGAS assessment of
+re-retrieved passages indicated opportunities to improve retrieval. The small
+test set, unconfirmed baseline settings, and lack of a user study limit the
+conclusions. Future work includes expanding and refreshing sources and
+improving the evaluation.
 
 **Keywords:** retrieval-augmented generation; Taiwan; international students;
 administrative information; healthcare information; document question answering.
@@ -58,10 +69,19 @@ PDFs and Ingestor Mode for previously crawled records indexed by a separate
 Ingestor. The project brings these sources into a shared question-answering
 interface and provides source information for users to examine. Answers and
 sources still require verification; the system does not replace official
-guidance or professional advice. Its effectiveness, including accuracy and
-user comprehension, remains to be evaluated.
+guidance or professional advice. Answer quality was evaluated using a
+50-question test set; user comprehension remains to be evaluated.
 
-> **PENDING:** Add a concise statement of each team member's contributions.
+**Team contributions**
+
+| Team member | Main contribution | Supporting contributions |
+| --- | --- | --- |
+| 415856136 Jonathan Cheng (鄭崇理) | App development and deployment; report meta-structure | Architecture sections of the report; presentation review |
+| 412855180 Raymundus Deaven Goana (吳得豐) | Data collection | Introduction, motivation, and data sections of the report; general reviews |
+| 415853034 Juan Ogayar Sena (歐陽弘毅) | Testing | Evaluation methodology and results sections of the report; presentation review |
+| 415853083 Chinglen (清連山) | Testing | Results and conclusion sections of the report; presentation review |
+| 415853075 Rahul (辛睿豪) | Testing | References and general review of project deliverables |
+| 415853091 Rabjeet Singh (辛拉傑) | Testing | References and general review of project deliverables |
 
 ## 2. Motivation and Objectives
 
@@ -421,13 +441,14 @@ Research questions:
 
 1. How often are answers correct, and how often does the system
    appropriately decline when the corpus does not support an answer?
-2. How does the RAG system compare with the same chat model without
-   retrieval?
+2. How does the RAG system compare with answers obtained by prompting Gemini
+   directly, without the app's retrieved documents?
 3. Does retrieval return relevant context, and are the claims in the answers
    supported by it?
-4. How do source information, latency, and quota behave? (Source-field
-   entries and backend timings were recorded; an answer-level citation audit
-   and quota analysis remain pending.)
+4. How do source information and latency behave, and what can be learned
+   about quota handling? (Source-field entries and backend timings were
+   recorded; no answer-level citation audit or quota stress test was
+   performed.)
 5. Can users understand the information and complete tasks with the
    interface? (not yet measured)
 
@@ -536,9 +557,9 @@ conducted.
 
 > **PENDING:** Section 7.1 reports the workbook results of December 18,
 > 2026. The baseline scores have been merged from the earlier workbook and
-> still need review. The full citation audit and user study are not yet
-> available. Replace the remaining placeholders with measured results or
-> state that the work was not performed.
+> still need review. The user study is not yet available. Replace the
+> remaining placeholders with measured results or state that the work was
+> not performed.
 
 ### 7.1 Answer quality and retrieval
 
