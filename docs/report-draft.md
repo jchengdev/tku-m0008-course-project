@@ -776,6 +776,51 @@ audit citations, study usability, and measure costs and capacity under realistic
 usage. Until then, users should treat the app as a starting point and verify
 important information with current official sources.
 
+## Glossary
+
+| Term | Simple explanation |
+| --- | --- |
+| API (application programming interface) | A defined way for software to request a service or exchange data. |
+| BGE-M3 | A multilingual embedding model used to represent text for search. |
+| Baseline | A comparison approach used to help interpret a system's results. |
+| Checkpoint | A saved record of progress that lets an interrupted job resume. |
+| Chunk | A smaller passage split from a longer document for indexing and retrieval. |
+| Collection (Qdrant) | A named group of stored vectors and associated information. |
+| Context | Text supplied to a model for a particular request; here, usually retrieved document passages. |
+| Context precision | A RAGAS measure of whether relevant retrieved passages are ranked ahead of less relevant ones. |
+| Corpus | The collection of documents or records used as a source of information. |
+| Cosine similarity | A way to compare the direction of two vectors, often used to rank similar text. |
+| Crawler / scraper | Software that visits websites and collects pages or other content. |
+| Debug Mode | An app view that exposes details such as retrieval information and backend timings. |
+| Deduplication | Removing repeated copies of the same content. |
+| Embedding | A numerical representation of text that supports comparison by similarity. |
+| Endpoint | A network address at which a software service accepts requests. |
+| Faithfulness | A RAGAS measure of whether an answer's claims are supported by the assessed context. |
+| Files Mode | The app's retrieval path for locally supplied PDF files. |
+| Gemini | Google's family of AI models; this project uses Gemini for answer generation and, in Files Mode, embeddings. |
+| Grounding | Connecting a generated answer to supplied source material. |
+| Hybrid search | A search approach combining methods such as vector similarity and keyword matching. |
+| Indexing | Preparing and storing information so it can be searched later. |
+| Ingestor | The separate application that processes collected records and stores their searchable representations. |
+| Ingestor Mode | The app's retrieval path using records previously indexed by the Ingestor. |
+| JSONL (JSON Lines) | A text format that stores one JSON value on each line. |
+| LangChain | A software framework providing tools for building applications with language models. |
+| Latency | The time taken for a response or processing step. |
+| LLM (large language model) | An AI model trained to process and generate language. |
+| Modal | A cloud platform used here to run the remote BGE-M3 query embedding service. |
+| P90 (90th percentile) | A value at or below which 90% of observations fall, subject to the calculation method. |
+| Prompt | Instructions and input supplied to an AI model for a request. |
+| Qdrant | A vector database used to store and search the project's embeddings. |
+| Quota / rate limit | A provider's limit on resource use or the frequency of requests. |
+| RAG (retrieval-augmented generation) | An approach that retrieves source passages and supplies them to a model to help generate an answer. |
+| RAGAS | A toolkit for assessing aspects of retrieval-augmented generation. |
+| Reranking | Reordering search results using an additional relevance assessment. |
+| Retrieval | Searching for passages relevant to a question. |
+| Snapshot | A captured version of a dataset at a particular time. |
+| Streamlit | The Python framework used to build the app's web interface. |
+| SUS (System Usability Scale) | A standardized questionnaire for assessing perceived usability. |
+| Vector database | A database designed to store and search numerical representations such as embeddings. |
+
 ## References
 
 [1] P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
