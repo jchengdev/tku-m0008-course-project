@@ -215,24 +215,11 @@ size and overlap are configurable in the Ingestor; unverified candidate
 records are excluded by default. The Ingestor supports a local JSONL file or a
 Google Cloud Storage object and stores a local resume checkpoint.
 
-For the evaluated crawl, the Ingestor's preview reported 17,261 valid records,
-of which 17,253 were selected (8 unverified candidate records were excluded and
-none were empty). The selected text contained 230,964,109 characters, which at
-1,000-character chunks with 200-character overlap gives an estimated 315,953
-chunks. Most records come from the crawled sites (17,228 records in the `gov`
-section) and 25 from directly specified sources.
-
-The Qdrant dashboard confirms that the Ingestor Mode collection
-`tku_admin_scraped_bge_m3_v1` holds 315,953 points (1,024-dimension cosine
-vectors), exactly the Ingestor's estimate, so every selected chunk was indexed.
-A later re-run of the Ingestor read all 17,261 records and skipped every one
-of them in 36 seconds, embedding nothing, which confirms that the resume
-checkpoint matched the finished index. The Files Mode collection
-`tku_admin_pdf_gemini_embedding_001_v1` holds 921 points (3,072-dimension
-cosine vectors) from the sample files hardcoded in the repository. Files Mode
-is a secondary showcase of the PDF path; the evaluation in this report uses the
-Ingestor Mode collection. Both collections are in the same Qdrant Cloud
-cluster, hosted in the Seoul region.
+For the evaluated crawl, the Ingestor selected 17,253 valid records. The
+Ingestor Mode collection holds 315,953 points, matching the estimated chunk
+count. Files Mode is a secondary showcase of the PDF path; the evaluation in
+this report uses Ingestor Mode. Appendix A gives the record breakdown,
+collection details and checkpoint observation.
 
 ### 3.3 Question-answering procedure
 
@@ -820,11 +807,22 @@ Approved hosts were crawled to depth 2; linked laws were collected from
 Selection criteria were official public sources, Chinese-language pages, at
 most 200,000 characters per document and 30 MB per file, with duplicates
 removed. The preview reported 17,261 valid records, of which 17,253 were
-selected for indexing; eight unverified candidate records were excluded. The
-selected records contained 230,964,109 characters. The Ingestor Mode snapshot,
-`tku_admin_scraped_bge_m3_v1`, holds 315,953 points (BGE-M3, 1,024
-dimensions); the Files Mode showcase collection
-`tku_admin_pdf_gemini_embedding_001_v1` holds 921 points.
+selected for indexing; eight unverified candidate records were excluded and
+none were empty. The selected records comprised 17,228 records from crawled
+sites (the `gov` section) and 25 from directly specified sources. They
+contained 230,964,109 characters; using 1,000-character chunks with
+200-character overlap, the Ingestor estimated 315,953 chunks.
+
+The Ingestor Mode snapshot, `tku_admin_scraped_bge_m3_v1`, holds 315,953
+points (BGE-M3, 1,024-dimensional cosine vectors), matching the estimated
+chunk count. The Files Mode showcase collection,
+`tku_admin_pdf_gemini_embedding_001_v1`, holds 921 points (3,072-dimensional
+cosine vectors) from the sample files hardcoded in the repository. Both are in
+the same Qdrant Cloud cluster in the Seoul region.
+
+A later Ingestor re-run read all 17,261 records and skipped every one in 36
+seconds without embedding anything, indicating that the resume checkpoint
+matched the previously processed records.
 
 ### Appendix B — Evaluation workbook
 
