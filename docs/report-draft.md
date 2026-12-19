@@ -16,6 +16,7 @@
 | Authors | 415856136 Jonathan Cheng (鄭崇理)<br>415853034 Juan Ogayar Sena (歐陽弘毅)<br>412855180 Raymundus Deaven Goana (吳得豐)<br>415853059 Hantzler Geoffrey (韓哲睿)<br>415853091 Rabjeet Singh (辛拉傑)<br>415853075 Rahul (辛睿豪)<br>415853083 Chinglen (清連山) |
 | Instructor | Chen Duen Kai (陳惇凱) |
 | Submission date | December 20, 2026 |
+| Version / status | v3 — final submission, some items pending |
 
 > **Draft notice:** This document combines implementation details found in the
 > repository with a proposed evaluation plan. Bracketed items, empty tables,
@@ -50,7 +51,7 @@ not state this dual scope clearly; the objective itself was unchanged. Answer
 accuracy and user comprehension were identified as important measures of
 success.
 
-The resulting prototype uses retrieval-augmented generation (RAG): it retrieves
+The resulting prototype uses retrieval-augmented generation (RAG) [8]: it retrieves
 document passages relevant to a question and supplies them to a language model
 to help generate an answer. It offers two retrieval paths: Files Mode for local
 PDFs and Ingestor Mode for previously crawled records indexed by a separate
@@ -108,16 +109,16 @@ decision, professional advice, or a user's own source verification.
 
 A large language model (LLM) is a deep-learning model for natural language
 processing, which places it at the intersection of natural language processing,
-machine learning, and deep learning within artificial intelligence [7]. An LLM
+machine learning, and deep learning within artificial intelligence [6]. An LLM
 can restate and explain text in natural language, which is useful when official
 wording is difficult to understand. An LLM alone, however, answers from its
 prior knowledge, which may be outdated or unrelated to the user's specific
 official sources.
 
-Retrieval-augmented generation (RAG) [9] addresses part of this problem. In a
+Retrieval-augmented generation (RAG) [8] addresses part of this problem. In a
 simple RAG pipeline, source documents are split into chunks and converted to
 embeddings stored in a vector database; for a question, the most relevant
-chunks are retrieved and passed to an LLM, which generates the response [8].
+chunks are retrieved and passed to an LLM, which generates the response [7].
 The model can thus be asked to answer from selected sources, and the system can
 show which documents were used, supporting verification. Retrieval does not
 guarantee that the selected passages are correct or complete, nor that the
@@ -162,7 +163,7 @@ from interface usability and task completion time.
 
 The corpus is a simple, best-effort collection of public pages and documents
 from Taiwanese official health and legal websites, gathered with a custom
-crawler. The sources are listed in the project's
+crawler [1]. The sources are listed in the project's
 [main.json](../data/sources/main.json) configuration. The initial scope of
 websites was wider, but the team reduced it once this list was judged
 sufficient. Public availability alone does not establish that every form of
@@ -185,7 +186,7 @@ attachments, plus eight unverified candidate laws that are excluded by default.
 The scraper applied a few simple rules:
 
 - **Language:** only the Chinese-language pages were kept; the English versions
-  were skipped to reduce the corpus size. BGE-M3 is multilingual, so English
+  were skipped to reduce the corpus size. BGE-M3 [2] is multilingual, so English
   questions can still match Chinese passages.
 - **Size limits:** a maximum of 200,000 characters per document and 30 MB per
   file, chosen to avoid collecting more than needed.
@@ -258,7 +259,7 @@ Configuration used for the evaluation:
 | Retrieval path | Ingestor Mode |
 | Qdrant collection | `tku_admin_scraped_bge_m3_v1` (315,953 points) |
 | Query embedding | BGE-M3 (1,024 dimensions) through the remote Modal endpoint |
-| Retrieved chunks per question | 4, by cosine similarity [10] |
+| Retrieved chunks per question | 4, by cosine similarity [9] |
 | Chat model | `gemini-3.5-flash-lite` (the application default) |
 | Prompt | Fixed template: answer using only the provided context, cite the source title and URL (web content) or file name and page (PDF), and say so if the context does not contain the answer |
 | Other generation settings | Library defaults; no temperature or other parameters are set in the code |
@@ -315,6 +316,8 @@ Ingestor. Qdrant stores indexed vectors and document metadata. Gemini provides
 chat generation. Embeddings come from one of two alternative services: Modal
 (BGE-M3, Ingestor Mode) or the Gemini Embedding API (Files Mode). The Ingestor
 embeds documents with a local BGE-M3 model; Modal is used only for queries.
+Documentation for these technologies is listed in reference [3]; the BGE-M3
+research paper is listed in reference [2].
 
 ![High-level functional integration of the user, app, ingestor, and services](functional-integration.png)
 
@@ -383,7 +386,13 @@ The table records the main decisions and the reasons behind them.
 | Local or remote BGE-M3 queries | Deployment flexibility | Local compute versus remote latency and dependency |
 | Browser-scoped initialization confirmation | Before caching was added, every app load re-ran retrieval initialization and reprocessed the Gemini embeddings, consuming the free tier. Initialization now needs an explicit confirmation, remembered per browser across refreshes and tabs. | Process-local state and user interaction overhead |
 
-Free-tier limits are unclear in practice. The actual quota limits, especially ingress and egress, are not precisely known and were not measured in this project; determining them would need analysis under production load (see Sections 7.4 and 8.2).
+Provider pricing and quota documentation is listed in reference [5]. Gemini
+API prices may be quoted in US dollars per million tokens, with different
+rates for input and output; other services use different pricing units.
+Pricing and free-tier quotas are distinct, and the project's effective
+limits, especially for ingress and egress, were not established or measured.
+Determining them would need analysis under production load (see Sections 7.4
+and 8.2).
 
 ## 5. Application Demonstration
 
@@ -475,7 +484,7 @@ context.
 The workbook records baseline answers without the app's retrieved chunks.
 The baseline model, prompt, and use of external search have not been confirmed
 for every question. Answers were
-scored manually against the reference answer. RAGAS (version 0.4.4) scored the RAG answers
+scored manually against the reference answer. RAGAS [4] (version 0.4.4) scored the RAG answers
 automatically with a Gemini judge model at temperature 0. A no-retrieval
 baseline has no retrieved context, so RAGAS scores are not compared across the
 two systems.
@@ -530,7 +539,7 @@ browser rendering, and are not browser-measured end-to-end latency.
 
 A user study template was prepared: 5 to 10 participants complete two tasks
 with the app and with manual website search, followed by comprehension
-questions and the System Usability Scale (SUS). The study has not been
+questions and the System Usability Scale (SUS) [4]. The study has not been
 conducted.
 
 > **PENDING:** State whether the study will be conducted or moved to future
@@ -731,41 +740,109 @@ Possible limitations (not established, because the 50-question test set is too s
 
 ## References
 
-> **PENDING:** Choose the citation style required by the course. Provide full,
-> verifiable citations and access dates where appropriate. Replace placeholders
-> with the sources actually used; do not cite a source merely because it was
-> considered.
+[1] Official Taiwanese sources collected for the corpus (around November 28,
+2026): Ministry of Health and Welfare, <https://www.mohw.gov.tw> (including
+`dep.mohw.gov.tw` and the MOHW legal database, `mohwlaw.mohw.gov.tw`);
+National Health Insurance Administration, <https://www.nhi.gov.tw> (including
+`data.nhi.gov.tw` and attachments on `media.nhi.gov.tw`); Laws & Regulations
+Database of the Republic of China (Taiwan), <https://law.moj.gov.tw>. Accessed
+December 19, 2026.
 
-[1] [PENDING: initial midterm presentation — title, authors, date.]
+[2] J. Chen, S. Xiao, P. Zhang, K. Luo, D. Lian, and Z. Liu, "BGE
+M3-Embedding: Multi-Lingual, Multi-Functionality, Multi-Granularity Text
+Embeddings Through Self-Knowledge Distillation," arXiv:2402.03216, 2024.
+<https://arxiv.org/abs/2402.03216>. Accessed December 19, 2026.
 
-[2] [PENDING: official Taiwanese healthcare and administrative source documents.]
+[3] Streamlit documentation, <https://docs.streamlit.io>; Qdrant
+documentation, <https://qdrant.tech/documentation/>; Google, Gemini API
+documentation, <https://ai.google.dev/gemini-api/docs>; BAAI, "bge-m3" model
+card, <https://huggingface.co/BAAI/bge-m3>; Modal documentation,
+<https://modal.com/docs>. Accessed December 19, 2026.
 
-[3] [PENDING: original RAG research and relevant technical literature.]
+[4] S. Es, J. James, L. Espinosa-Anke, and S. Schockaert, "RAGAS: Automated
+Evaluation of Retrieval Augmented Generation," in *Proc. EACL 2024: System
+Demonstrations*, 2024. <https://arxiv.org/abs/2309.15217>. Accessed December
+19, 2026. J. Brooke, "SUS: A 'quick and dirty' usability scale," in
+*Usability Evaluation in Industry*, P. W. Jordan et al., Eds. London: Taylor &
+Francis, 1996, pp. 189–194.
 
-[4] [PENDING: Streamlit, Qdrant, Gemini, BGE-M3, and Modal documentation.]
+[5] Google, "Gemini Developer API pricing,"
+<https://ai.google.dev/gemini-api/docs/pricing>; Google, "Rate limits,"
+<https://ai.google.dev/gemini-api/docs/rate-limits>; Qdrant, "Pricing,"
+<https://qdrant.tech/pricing/>; Modal, "Pricing," <https://modal.com/pricing>.
+Accessed December 19, 2026.
 
-[5] [PENDING: RAGAS and SUS sources, if these methods are used.]
+[6] GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
 
-[6] [PENDING: official pricing and quota pages, plans, and access dates.]
+[7] BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
 
-[7] GeeksforGeeks, "NLP vs LLM" (as cited in the preliminary presentation): <https://www.geeksforgeeks.org/nlp/nlp-vs-llm/>. Accessed December 18, 2026.
+[8] P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
 
-[8] BentoML, "Building RAG with open-source and custom AI models" (as cited in the preliminary presentation): <https://www.bentoml.com/blog/building-rag-with-open-source-and-custom-ai-models>. Accessed December 18, 2026.
-
-[9] P. Lewis et al., "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks," *Advances in Neural Information Processing Systems 33 (NeurIPS 2020)*. <https://arxiv.org/abs/2005.11401>. Accessed December 18, 2026.
-
-[10] "Cosine similarity," Wikipedia: <https://en.wikipedia.org/wiki/Cosine_similarity>. Accessed December 18, 2026.
+[9] "Cosine similarity," Wikipedia: <https://en.wikipedia.org/wiki/Cosine_similarity>. Accessed December 18, 2026.
 
 ## Appendices
 
-- **Appendix A — Dataset inventory:** [PENDING: source list, dates, selection
-  criteria, corpus snapshot, and counts.]
-- **Appendix B — Evaluation set and scoring rubrics:** [PENDING: questions,
-  references, expected answers, labels, and scoring rules.]
-- **Appendix C — Experimental configuration:** [PENDING: models, prompts,
-  collection versions, dates, environment, trial counts, and exclusions.]
-- **Appendix D — User study materials:** [PENDING or not conducted: consent,
-  tasks, comprehension questions, and SUS instrument.]
-- **Appendix E — Additional diagrams and screenshots:** [PENDING: select from
-  the existing architecture and network diagrams; provide captions and
-  version information.]
+### Appendix A — Dataset inventory
+
+The corpus uses the official MOHW, NHI and Laws & Regulations Database hosts
+listed in Section 3.1 and reference [1], configured in
+[main.json](../data/sources/main.json) and crawled around November 28, 2026.
+Approved hosts were crawled to depth 2; linked laws were collected from
+`law.moj.gov.tw`, and NHI PDF attachments from `media.nhi.gov.tw`.
+
+Selection criteria were official public sources, Chinese-language pages, at
+most 200,000 characters per document and 30 MB per file, with duplicates
+removed. The preview reported 17,261 valid records, of which 17,253 were
+selected for indexing; eight unverified candidate records were excluded. The
+selected records contained 230,964,109 characters. The Ingestor Mode snapshot,
+`tku_admin_scraped_bge_m3_v1`, holds 315,953 points (BGE-M3, 1,024
+dimensions); the Files Mode showcase collection
+`tku_admin_pdf_gemini_embedding_001_v1` holds 921 points.
+
+### Appendix B — Evaluation set and scoring rubrics
+
+The 50 questions (40 labeled answerable and 10 labeled out of scope), reference
+answers, expected sources, RAG and no-RAG answers, citation fields, scores and
+error notes are in the `50_QA_Eval` sheet of
+[RAG_Evaluation_Suite.xlsx](RAG_Evaluation_Suite.xlsx).
+
+Answer correctness for questions labeled answerable is scored manually against
+the reference: 1 = fully correct, 0.5 = partially correct, and 0 = wrong or
+unsupported. For out-of-scope questions, the workbook records 1 for a refusal
+and 0 for an answer; Q43 has a partial safety-refusal score of 0.5. The
+overall score is the mean across all 50 questions. The provisional baseline
+scores and the remaining review items are described in Section 7.1.
+
+### Appendix C — Experimental configuration
+
+**Retrieval:** Ingestor Mode, collection `tku_admin_scraped_bge_m3_v1`
+(315,953 points), BGE-M3 query embeddings through the remote Modal endpoint,
+and four chunks per question by cosine similarity.
+
+**Generation:** `gemini-3.5-flash-lite` (the application default), with the
+fixed grounding prompt in Section 3.3 and library default settings.
+
+**No-RAG baseline:** Questions answered without the app's retrieved passages.
+The model, prompt and search settings remain to be confirmed (Section 6.2).
+
+**RAGAS:** Context precision and faithfulness were scored separately using a
+Gemini judge at temperature 0 and later re-retrieved document passages. The
+script default is `gemini-3.8-flash`; the judge model used remains to be
+confirmed. Q29 had no recorded RAG answer when RAGAS was run, so the means
+cover 39 questions.
+
+**Latency:** 20 logged trials (Q01–Q20), comprising one cold start and 19 warm
+runs. Results are from the December 18, 2026 workbook; the four provisional
+baseline score revisions are described in Section 7.1.
+
+### Appendix D — User study materials
+
+[PENDING or not conducted: consent, tasks, comprehension questions, and SUS
+instrument.]
+
+### Appendix E — Additional diagrams and screenshots
+
+See Figure 3 (user flow and the two index-preparation paths; editable source
+[user-flows.md](user-flows.md)), Figure 6 (functional integration; editable
+source [functional-integration.md](functional-integration.md)), and Figures 4
+and 5 (Ingestor progress and completion screenshots).
