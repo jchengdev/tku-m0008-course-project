@@ -465,9 +465,10 @@ from the original context supplied to Gemini, so the scores cannot
 conclusively establish whether the original answers were faithful to that
 context.
 
-The workbook records baseline answers without the app's retrieved chunks.
-The baseline model, prompt, and use of external search have not been confirmed
-for every question. Answers were
+The no-RAG baseline consists of answers obtained by prompting Gemini directly,
+without the app's retrieved chunks. The model, prompt, and use of external
+search have not been confirmed for every question.
+Answers were
 scored manually against the reference answer. RAGAS [13] (version 0.4.4) scored the RAG answers
 automatically with a Gemini judge model at temperature 0. A no-retrieval
 baseline has no retrieved context, so RAGAS scores are not compared across the
@@ -700,7 +701,7 @@ Possible limitations (not established, because the 50-question test set is too s
 
 | Limitation / opportunity | Proposed next step | Priority / evidence |
 | --- | --- | --- |
-| Source coverage and freshness | [PENDING: refresh and monitoring approach] | [PENDING] |
+| Source coverage and freshness | Expand the source collection and schedule recurring ingestion jobs to refresh the index when source documents change; monitor job outcomes and source availability | The current corpus is a one-time snapshot; refresh frequency and change detection need further design |
 | Files Mode data source | Migrate the PDFs used by Files Mode from the sample files hardcoded in the repository to a Google Cloud Storage bucket | Files Mode currently indexes only 921 points from the sample files (Section 3.2) |
 | Ingestor throughput | Profile the Ingestor to find the bottleneck, then test GPU embedding, larger or overlapped batches, a closer Qdrant region, alternative upload methods, and removing repeated page content before chunking; add incremental refresh for changed pages only | Observed: more than 10 days to index (Section 3.4); causes are untested hypotheses |
 | Retrieval quality | Test other numbers of retrieved chunks (k is fixed at 4), chunk size and overlap, and reranking; [PENDING: add experiments actually run] | k = 4 is a fixed setting that was not tuned (Section 3.3) |
@@ -718,10 +719,43 @@ Possible limitations (not established, because the 50-question test set is too s
 
 ### 8.3 Conclusion
 
-> **PENDING — Complete after results.** Summarize the problem, the implemented
-> system, the main findings supported by evidence, the most important
-> limitations, and the next step. Avoid claiming success on accuracy or
-> comprehension without evaluation.
+This project built a question-answering application to help international
+students explore Taiwanese healthcare and administrative information. Its
+evaluated Ingestor Mode searches 315,953 indexed passages from official,
+predominantly Chinese-language sources and provides source information with its
+answers. The application also supports a separate path for local PDF files.
+
+The architecture reflects the team's resource constraints. Multilingual BGE-M3
+embeddings support searching Chinese documents with English questions, Qdrant
+stores the indexed passages, and Gemini generates answers from retrieved
+content. Managed services and free tiers made the prototype feasible without a
+project budget, but introduced dependencies on provider availability and
+quotas. Free-tier limits also influenced the choice of chat model, illustrating
+the trade-off between available resources and model selection. Indexing the
+corpus took more than 10 days, making expansion and refresh costly in time.
+Production costs and capacity remain unmeasured.
+
+The Ingestor Mode evaluation produced mixed results. The app often recognized when the
+requested information was unavailable, but its answers to questions labeled
+answerable scored lower than the provisional results from prompting Gemini
+directly. A separate review of retrieved document passages (RAGAS) also pointed to
+opportunities to improve search. The scores and their limitations are
+discussed in Section 7.1.
+
+The findings are limited by the small test set, provisional scores, baseline
+settings that were not confirmed for every question, and the lack of an
+answer-level citation audit or user study. The prototype provides a foundation
+for helping students explore official information; further evaluation is needed
+to understand how well it supports them in practice and how it compares with
+general chat models.
+
+For future work, the first priority is to expand and regularly refresh the
+source collection, particularly for administrative topics, while making
+indexing more practical. The second is to expand and independently review the
+test set and improve evaluation records. Further work should improve retrieval,
+audit citations, study usability, and measure costs and capacity under realistic
+usage. Until then, users should treat the app as a starting point and verify
+important information with current official sources.
 
 ## References
 
@@ -856,8 +890,9 @@ question:
 >
 > Answer:
 
-**No-RAG baseline:** Questions answered without the app's retrieved passages.
-The model, prompt and search settings remain to be confirmed (Section 6.2).
+**No-RAG baseline:** Questions prompted directly to Gemini without the app's
+retrieved passages. The model, prompt and search settings remain to be
+confirmed for each question (Section 6.2).
 
 **RAGAS:** Context precision and faithfulness were scored separately using a
 Gemini judge at temperature 0 and later re-retrieved document passages. The
