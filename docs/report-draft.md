@@ -80,6 +80,7 @@ guidance or professional advice. Answer quality was evaluated using a
 | 412855180 Raymundus Deaven Goana (吳得豐) | Data collection | Introduction, motivation, and data sections of the report; general reviews |
 | 415853034 Juan Ogayar Sena (歐陽弘毅) | Testing | Evaluation methodology and results sections of the report; presentation review |
 | 415853083 Chinglen (清連山) | Testing | Results and conclusion sections of the report; presentation review |
+| 415853059 Hantzler Geoffrey (韓哲睿) | Testing | References and general review of project deliverables |
 | 415853075 Rahul (辛睿豪) | Testing | References and general review of project deliverables |
 | 415853091 Rabjeet Singh (辛拉傑) | Testing | References and general review of project deliverables |
 
