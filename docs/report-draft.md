@@ -1,10 +1,5 @@
 # Course Project Report
 
-> **DRAFT NOTES – to be deleted**
->
-> Below a generated draft structure for the report (on which will be based
-> the Canva presentation)
-
 ## Taiwan International Student Healthcare and Administrative Document Explainer
 
 | Report information | Details |
@@ -18,11 +13,6 @@
 | Submission date | December 20, 2026 |
 | Version / status | v3 — final submission, some items pending |
 
-> **Draft notice:** This document combines implementation details found in the
-> repository with a proposed evaluation plan. Bracketed items, empty tables,
-> illustrative examples, and planned methods are not evidence of completed
-> experiments. Replace them with verified information before submission.
-
 ## Abstract
 
 International students in Taiwan may find official healthcare and
@@ -31,7 +21,7 @@ developed a question-answering application that retrieves passages from
 official sources and uses a language model to generate explanations. Its
 evaluated Ingestor Mode combines multilingual BGE-M3 embeddings, Qdrant, and
 Gemini; a separate Files Mode supports local PDFs. The design uses managed
-services and free tiers, although indexing the corpus took more than 10 days.
+services and free tiers, although indexing the collected documents took more than 10 days.
 In a 50-question evaluation, the application scored 48.75% on questions
 labeled answerable, compared with a provisional 76.25% for Gemini prompted
 directly. It achieved a mean insufficient-information handling score of 95%
@@ -185,7 +175,7 @@ from interface usability and task completion time.
 
 ### 3.1 Source selection and collection
 
-The corpus is a simple, best-effort collection of public pages and documents
+The dataset is a simple, best-effort collection of public pages and documents
 from Taiwanese official health and legal websites, gathered with a custom
 crawler [5]. The source configuration is listed in Appendix A. The initial
 scope of websites was wider, but the team reduced it once this list was judged
@@ -209,7 +199,7 @@ attachments, plus eight unverified candidate laws that are excluded by default.
 The scraper applied a few simple rules:
 
 - **Language:** only the Chinese-language pages were kept; the English versions
-  were skipped to reduce the corpus size. BGE-M3 [6] is multilingual, so English
+  were skipped to reduce the dataset size. BGE-M3 [6] is multilingual, so English
   questions can still match Chinese passages.
 - **Size limits:** a maximum of 200,000 characters per document and 30 MB per
   file, chosen to avoid collecting more than needed.
@@ -269,7 +259,7 @@ prompt are recorded in Appendix C.
 
 ### 3.4 Observation: Ingestor slowness
 
-Indexing the crawled corpus was by far the slowest step of the project. The
+Indexing the collected documents was by far the slowest step of the project. The
 Ingestor estimated about 316,000 chunks. Early in the run (Figure 4), after
 5 h 37 min it had embedded about 6,000 chunks, roughly 0.3 chunks per second,
 and projected another 11 days to finish. In total, indexing took the team more
@@ -306,7 +296,7 @@ written:
 - **Upload latency.** Each upload of 64 points waits for the cloud Qdrant
   cluster to confirm. The cluster is hosted in an AWS Asia-Pacific (Seoul)
   region, which may be far from the machine running the job.
-- **Corpus size and redundancy.** The crawl was not cleaned beyond duplicate
+- **Dataset size and redundancy.** The crawl was not cleaned beyond duplicate
   removal, so repeated page furniture and near-duplicate pages may have
   inflated the number of chunks.
 
@@ -441,7 +431,7 @@ prepared as a template but has not been run.
 Research questions:
 
 1. How often are answers correct, and how often does the system
-   appropriately decline when the corpus does not support an answer?
+   appropriately decline when the indexed documents do not support an answer?
 2. How does the RAG system compare with answers obtained by prompting Gemini
    directly, without the app's retrieved documents?
 3. Does retrieval return relevant context, and are the claims in the answers
@@ -461,7 +451,7 @@ chat assistant from the list of verified sources (11 statutes on
 law.moj.gov.tw), not from the crawled text. Each answerable question has a
 reference answer and an expected-source tag, such as a statute and article
 number. The 10 questions labeled out of scope include visa overstay penalties,
-tax, and rental law. The absence of these topics from the corpus has not been
+tax, and rental law. The absence of these topics from the indexed documents has not been
 independently verified; excluding a candidate document alone does not establish
 that its information is absent from every indexed source. Because the verified
 sources are healthcare laws, the set does not test administrative documents
@@ -509,7 +499,7 @@ two systems.
 > number of runs, the baseline model, prompt, settings and use of web search, and the RAGAS
 > judge model (the script default is gemini-3.8-flash). The merged workbook
 > contains baseline answers and scores for all 50 questions.
-> A base model may know an answer that is absent from the corpus, so score
+> A base model may know an answer that is absent from the indexed documents, so score
 > factual correctness separately from compliance with the source-grounding
 > instruction. Confirm the full baseline responses for Q32, Q37 and Q38;
 > their provisional scores reflect only the text recorded in the workbook.
@@ -689,7 +679,7 @@ Confirmed limitations (known from the design, the code, or the project work):
 - Chat history is displayed but not used for retrieval or answer generation.
   An ambiguous follow-up may therefore retrieve irrelevant passages or lack
   the information needed to answer, even when earlier turns clarify it.
-- Indexing the crawled corpus took more than 10 days (Section 3.4), which
+- Indexing the collected documents took more than 10 days (Section 3.4), which
   discouraged changing or expanding the dataset. The cause was not
   investigated, so refreshing or extending the index is costly until it is
   understood.
@@ -706,7 +696,7 @@ Confirmed limitations (known from the design, the code, or the project work):
 Possible limitations (not established, because the 50-question test set is too small to confirm or rule them out):
 
 - The indexed sources may be incomplete, stale, unavailable, or outside the
-  language and topic coverage needed by a user. The corpus is a one-time
+  language and topic coverage needed by a user. The dataset is a one-time
   snapshot, and some pages could not be collected because of HTTP
   rejections.
 - The number of retrieved chunks is fixed at 4 in the code and was not tuned
@@ -723,7 +713,7 @@ Possible limitations (not established, because the 50-question test set is too s
 
 | Limitation / opportunity | Proposed next step | Evidence / rationale |
 | --- | --- | --- |
-| Source coverage and freshness | Expand the source collection and schedule recurring ingestion jobs to refresh the index when source documents change; monitor job outcomes and source availability | The current corpus is a one-time snapshot; refresh frequency and change detection need further design |
+| Source coverage and freshness | Expand the source collection and schedule recurring ingestion jobs to refresh the index when source documents change; monitor job outcomes and source availability | The current dataset is a one-time snapshot; refresh frequency and change detection need further design |
 | Evaluation set and methodology | Expand the test set, especially for administrative topics; independently review references and answerability labels, clarify scoring, and record baseline settings and original retrieved passages. Use the set and RAGAS as repeatable regression tests after changes | The current set has 50 questions, baseline settings need confirmation, and RAGAS used re-retrieved passages (Sections 6.1–6.2) |
 | Ingestor throughput | Profile the Ingestor to find the bottleneck, then test GPU embedding, larger or overlapped batches, a closer Qdrant region, alternative upload methods, and removing repeated page content before chunking; add incremental refresh for changed pages only | Observed: more than 10 days to index (Section 3.4); causes are untested hypotheses |
 | Retrieval quality | Test other numbers of retrieved chunks, chunk sizes, overlap and reranking; combine dense BGE-M3 vectors with keyword or sparse search [16] and consider metadata filters | The fixed k = 4 was not tuned, and re-retrieved context precision was low; the alternatives have not been tested |
@@ -751,7 +741,7 @@ content. Managed services and free tiers made the prototype feasible without a
 project budget, but introduced dependencies on provider availability and
 quotas. Free-tier limits also influenced the choice of chat model, illustrating
 the trade-off between available resources and model selection. Indexing the
-corpus took more than 10 days, making expansion and refresh costly in time.
+collected documents took more than 10 days, making expansion and refresh costly in time.
 Production costs and capacity remain unmeasured.
 
 The Ingestor Mode evaluation produced mixed results. The app often recognized when the
@@ -788,7 +778,7 @@ important information with current official sources.
 | Collection (Qdrant) | A named group of stored vectors and associated information. |
 | Context | Text supplied to a model for a particular request; here, usually retrieved document passages. |
 | Context precision | A RAGAS measure of whether relevant retrieved passages are ranked ahead of less relevant ones. |
-| Corpus | The collection of documents or records used as a source of information. |
+| Dataset | The collection of documents or records used as a source of information. |
 | Cosine similarity | A way to compare the direction of two vectors, often used to rank similar text. |
 | Crawler / scraper | Software that visits websites and collects pages or other content. |
 | Debug Mode | An app view that exposes details such as retrieval information and backend timings. |
@@ -832,7 +822,7 @@ important information with current official sources.
 [4] Qdrant, "Vectors," <https://qdrant.tech/documentation/manage-data/vectors/>.
 Accessed December 19, 2026.
 
-[5] Official Taiwanese sources collected for the corpus (around November 28,
+[5] Official Taiwanese sources collected for the dataset (around November 28,
 2026): Ministry of Health and Welfare, <https://www.mohw.gov.tw> (including
 `dep.mohw.gov.tw` and the MOHW legal database, `mohwlaw.mohw.gov.tw`);
 National Health Insurance Administration, <https://www.nhi.gov.tw> (including
@@ -896,7 +886,7 @@ inclusive calculation stated in Section 7.2.
 
 ### Appendix A — Dataset inventory
 
-The corpus uses the official MOHW, NHI and Laws & Regulations Database hosts
+The dataset uses the official MOHW, NHI and Laws & Regulations Database hosts
 listed in Section 3.1 and reference [5], configured in
 [main.json](../data/sources/main.json) and crawled around November 28, 2026.
 Approved hosts were crawled to depth 2; linked laws were collected from
