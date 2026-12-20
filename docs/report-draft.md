@@ -11,7 +11,7 @@
 | Authors | 415856136 Jonathan Cheng (鄭崇理)<br>415853034 Juan Ogayar Sena (歐陽弘毅)<br>412855180 Raymundus Deaven Goana (吳得豐)<br>415853059 Hantzler Geoffrey (韓哲睿)<br>415853091 Rabjeet Singh (辛拉傑)<br>415853075 Rahul (辛睿豪)<br>415853083 Chinglen (清連山) |
 | Instructor | Chen Duen Kai (陳惇凱) |
 | Submission date | December 20, 2026 |
-| Version / status | v3 — final submission, some items pending |
+| Version / status | v4 — final submission |
 
 ## Abstract
 
@@ -21,15 +21,16 @@ developed a question-answering application that retrieves passages from
 official sources and uses a language model to generate explanations. Its
 evaluated Ingestor Mode combines multilingual BGE-M3 embeddings, Qdrant, and
 Gemini; a separate Files Mode supports local PDFs. The design uses managed
-services and free tiers, although indexing the collected documents took more than 10 days.
+services and free tiers, although indexing the collected documents took more
+than 10 days.
 In a 50-question evaluation, the application scored 48.75% on questions
 labeled answerable, compared with a provisional 76.25% for Gemini prompted
 directly. It achieved a mean insufficient-information handling score of 95%
 on the 10 questions labeled out of scope. A separate RAGAS assessment of
 re-retrieved passages indicated opportunities to improve retrieval. The small
-test set, unconfirmed baseline settings, and lack of a user study limit the
-conclusions. Future work includes expanding and refreshing sources and
-improving the evaluation.
+test set, unconfirmed baseline settings, and lack of a completed user study
+limit the conclusions. Future work includes expanding and refreshing sources
+and improving the evaluation.
 
 **Keywords:** retrieval-augmented generation; Taiwan; international students;
 administrative information; healthcare information; document question answering.
@@ -151,25 +152,20 @@ the choice of a hosted language model and vector database (see Section 4.4).
 
 ### 2.3 Objectives and requirements
 
-The project has five objectives. Each is linked to the evaluation method that
-assesses it (Section 6) and the section that reports the outcome (Section 7).
+The project has five objectives. The table outlines each objective and the
+corresponding evaluation or discussion.
 
-| Objective / requirement | How it is assessed | Method / results |
+| Objective / requirement | Evaluation or discussion | Method / results |
 | --- | --- | --- |
-| Provide answers grounded in indexed sources | Answer correctness and grounding review | 6.2 / 7.1 |
-| Help users find supporting sources | Citation presence, validity, relevance, and support | 6.3 / 7.2 |
-| Support understanding of official information | Comprehension questions, if a user study is feasible | 6.4 / 7.3 |
-| Provide a usable question-answering interface | Task observations and, if feasible, SUS | 6.4 / 7.3 |
-| Operate within project resource constraints | Document configuration, quota observations, and cost estimates | 4.4 / 7.4 (if completed) |
+| Provide answers grounded in indexed sources | Answer correctness and grounding | 6.2 / 7.1 |
+| Help users find supporting sources | Source information and citation quality | 6.3 / 7.2 |
+| Support understanding of official information | User comprehension | 6.4 / 7.3 |
+| Provide a usable question-answering interface | Task observations and usability | 6.4 / 7.3 |
+| Operate within project resource constraints | Design decisions, quotas, and economics | 4.4 / 7.4 |
 
 The preliminary presentation identified accuracy and user comprehension as
 success metrics. For the final evaluation, comprehension is treated as distinct
 from interface usability and task completion time.
-
-> **PENDING:** Before submission, check that every objective above has a
-> completed method (Section 6) and reported result (Section 7), and that the
-> evaluation workbook (`tests/user_flow/TKU_M0008_RAG_Evaluation_Suite.xlsx`)
-> covers each of them.
 
 ## 3. Data and Methodology
 
@@ -385,7 +381,7 @@ Provider pricing and quota documentation is listed in reference [12]. Gemini
 API prices may be quoted in US dollars per million tokens, with different
 rates for input and output; other services use different pricing units.
 Pricing and free-tier quotas are distinct, and the project's effective
-limits, especially for ingress and egress, were not established or measured.
+limits, especially for ingress and egress, were not fully established or measured.
 Determining them would need analysis under production load (see Sections 7.4
 and 8.2).
 
@@ -395,7 +391,7 @@ This section walks through a typical user journey in the deployed application (<
 
 1. Open the sidebar, select the retrieval index and collection, and click Initialize retrieval (Figure 11).
 2. Submit a question about the indexed official sources and read the streamed answer with its file and page citations (Figure 12).
-3. Ask a question the indexed material does not cover; the app says so instead of guessing (Figure 13).
+3. Ask a question for which the retrieved passages do not provide an answer; the app says so instead of guessing (Figure 13).
 
 ![Screenshot of the sidebar before initialization](../tests/user_flow/tutorial_initialize.png)
 
@@ -407,7 +403,7 @@ This section walks through a typical user journey in the deployed application (<
 
 ![Screenshot of an insufficient-information reply](../tests/user_flow/tutorial_QA_no_info_case.png)
 
-*Figure 13. End of the previous answer, followed by a question that the indexed documents do not cover. The app replies that the provided documents do not contain the information. Captured December 18, 2026.*
+*Figure 13. End of the previous answer, followed by a question that the retrieved passages do not answer. The app replies that the provided documents do not contain the information. Captured December 18, 2026.*
 
 | Demonstration item | Content |
 | --- | --- |
@@ -420,11 +416,8 @@ This section walks through a typical user journey in the deployed application (<
 
 The evaluation was run on the Ingestor Mode configuration described in Section
 3.3, using a 50-question workbook. Sections 6.1 and 6.2 describe what was run.
-Section 6.3 includes 20 logged latency trials; the user study (6.4) was
-prepared as a template but has not been run.
-
-> **PENDING:** Confirm with the team whether the user study will be completed
-> before submission. If not, keep it as future work (Section 8.2).
+Section 6.3 includes 20 logged latency trials; the user-study template is
+described in Section 6.4.
 
 ### 6.1 Research questions and test set
 
@@ -451,9 +444,9 @@ chat assistant from the list of verified sources (11 statutes on
 law.moj.gov.tw), not from the crawled text. Each answerable question has a
 reference answer and an expected-source tag, such as a statute and article
 number. The 10 questions labeled out of scope include visa overstay penalties,
-tax, and rental law. The absence of these topics from the indexed documents has not been
-independently verified; excluding a candidate document alone does not establish
-that its information is absent from every indexed source. Because the verified
+tax, and rental law. The absence of these topics from the indexed documents
+has not been independently verified; excluding a candidate document alone does
+not establish that its information is absent from every indexed source. Because the verified
 sources are healthcare laws, the set does not test administrative documents
 such as residence-certificate or work-permit procedures; this is a limitation.
 
@@ -462,8 +455,8 @@ such as residence-certificate or work-permit procedures; this is a limitation.
 | Total questions and topic breakdown | 50: NHI rules 15, patient rights and pharmacy 9, hospitals and billing 8, autonomy, hospice and cancer 8, out-of-scope 10 |
 | Languages and answerability categories | All questions in English; 40 labeled answerable, 10 labeled out of scope (expected refusal) |
 | Source snapshot / collection version | Qdrant collection tku_admin_scraped_bge_m3_v1 (315,953 points); run on December 18, 2026 |
-| Creation and independent review procedure | Drafted with a Gemini chat assistant; [PENDING: confirm who reviewed the reference answers and whether they were checked against the crawled snapshot] |
-| Held-out / development split | None; the settings were not tuned on this set (Section 3.3) |
+| Creation and independent review procedure | Drafted with a Gemini chat assistant; reference answers and answerability labels were not independently checked against the indexed snapshot or authoritative sources |
+| Held-out / development split | None; the settings were not tuned on this set |
 
 ### 6.2 RAG quality and baseline
 
@@ -479,12 +472,16 @@ context.
 
 The no-RAG baseline consists of answers obtained by prompting Gemini directly,
 without the app's retrieved chunks. The model, prompt, and use of external
-search have not been confirmed for every question.
-Answers were
-scored manually against the reference answer. RAGAS [13] (version 0.4.4) scored the RAG answers
-automatically with a Gemini judge model at temperature 0. A no-retrieval
-baseline has no retrieved context, so RAGAS scores are not compared across the
-two systems.
+search were not recorded for every question. Answers were scored manually
+against the reference answers, without an independent review or
+disagreement-resolution process in the initial scoring. Four baseline scores
+were later provisionally revised against the recorded answers (Section 7.1).
+The number of runs was not recorded. RAGAS [13] (version 0.4.4) assessed the
+RAG answers automatically with a Gemini judge at temperature 0; the exact
+judge model was not recorded. This automated assessment is a separate check,
+not an independent review of the reference answers or manual scores. A
+no-retrieval baseline has no retrieved context, so RAGAS scores are not
+compared across the two systems.
 
 | Measure | Definition / scoring rule | Applicable systems |
 | --- | --- | --- |
@@ -495,14 +492,12 @@ two systems.
 | Faithfulness | RAGAS faithfulness [14]: share of the claims in the answer judged supported by the later re-retrieved chunks (0 to 1); answerable questions only | RAG |
 | Source-field presence | Count nonempty `RAG_Citations` entries other than N/A; entries can contain retrieved sources rather than answer citations (Section 6.3) | RAG |
 
-> **PENDING:** Confirm the raters and how disagreements were resolved, the
-> number of runs, the baseline model, prompt, settings and use of web search, and the RAGAS
-> judge model (the script default is gemini-3.8-flash). The merged workbook
-> contains baseline answers and scores for all 50 questions.
-> A base model may know an answer that is absent from the indexed documents, so score
-> factual correctness separately from compliance with the source-grounding
-> instruction. Confirm the full baseline responses for Q32, Q37 and Q38;
-> their provisional scores reflect only the text recorded in the workbook.
+The workbook contains baseline answers and scores for all 50 questions. A
+model prompted directly may know an answer that is absent from the indexed
+documents, so factual correctness and compliance with the app's
+source-grounding instruction are distinct considerations. The original full
+baseline responses for Q32, Q37 and Q38 were not available for verification;
+their provisional scores reflect the text recorded in the workbook.
 
 The spot-checks below refer to the re-retrieved chunks and should not be read
 as verification of the original context.
@@ -519,14 +514,16 @@ as verification of the original context.
 
 Source-field presence counts populated `RAG_Citations` cells for answerable
 questions. Some list retrieved sources not cited in the answer, so this is not
-an answer-level citation audit. For latency, the 20-trial log sums backend
-debug timings: embedding plus search plus either time to the first Gemini
-token or total Gemini streaming time. These sums omit intervening work and
-browser rendering, and are not browser-measured end-to-end latency.
+an answer-level citation audit. The 20 latency-log rows use the Debug Mode
+timings recorded with Q01–Q20 of the same 50-question evaluation, not a
+separate set of trials. For each row, the log sums embedding and search
+timings with either time to the first Gemini token or total Gemini streaming
+time. These sums omit intervening work and browser rendering, and are not
+browser-measured end-to-end latency.
 
 | Test | Procedure / conditions | Sample size |
 | --- | --- | --- |
-| Backend time to first token and complete answer | Sum recorded embedding, search, and first-token or total model timings; cold versus warm runs | 20 trials (Q01–Q20): 1 cold start, 19 warm runs |
+| Backend time to first token and complete answer | Sum recorded embedding, search, and first-token or total model timings from the 50-question evaluation; cold versus warm runs | 20 evaluation responses (Q01–Q20): 1 cold start, 19 warm runs |
 | Source-field presence | Count nonempty, non-N/A entries in `RAG_Citations`; not an answer-level citation check | 40 answerable questions |
 | Answer citation presence, accessibility, relevance, and claim support | Manual audit not carried out | Future work |
 | Insufficient-information handling | Scored as in Section 6.2 | 10 out-of-scope questions |
@@ -534,23 +531,12 @@ browser rendering, and are not browser-measured end-to-end latency.
 
 ### 6.4 User comprehension and experience
 
-A user study template was prepared: 5 to 10 participants complete two tasks
-with the app and with manual website search, followed by comprehension
-questions and the System Usability Scale (SUS) [13]. The study has not been
-conducted.
-
-> **PENDING:** State whether the study will be conducted or moved to future
-> work. If conducted, specify recruitment, consent and privacy procedures,
-> task order, success criteria, and the comprehension rubric. Do not collect
-> unnecessary personal information.
+A user study template was prepared for 5 to 10 participants to complete two
+tasks with the app and with manual website search, followed by comprehension
+questions and the System Usability Scale (SUS) [13]. No completed user-study
+results are included in this report.
 
 ## 7. Results and Discussion
-
-> **PENDING:** Section 7.1 reports the workbook results of December 18,
-> 2026. The baseline scores have been merged from the earlier workbook and
-> still need review. The user study is not yet available. Replace the
-> remaining placeholders with measured results or state that the work was
-> not performed.
 
 ### 7.1 Answer quality and retrieval
 
@@ -581,16 +567,15 @@ An answer from the baseline is scored 0 on these questions under the current
 rule even if it is factually correct. Different prompts or web-search access
 also limit comparisons between the systems.
 
-> **PENDING:** Review the merged baseline scores and their scoring criteria,
-> especially Q02, Q32, Q37 and Q38, which were provisionally rescored against
-> the recorded answers. Check the original responses and the dated references.
-> Confirm the scores of Q29 (which has an answer but no RAGAS scores), Q43
-> (a refusal question scored 0.5), and Q50 (the answer also echoed the topic
-> of Q45), and review the 0.5 scores of Q01 and Q19. For Q29, distinguish
-> agreement with the indexed snapshot from legal correctness on the test
-> date: the reference and answer quote older penalties, while the baseline
-> mentions later amendments. Check the dated authoritative law before
-> rescoring. Update the table if the scores change.
+The baseline scores for Q02, Q32, Q37 and Q38 were provisionally revised
+against the recorded answers; the full original responses for Q32, Q37 and
+Q38 were unavailable. Other scores also require caution: Q43 received 0.5
+for a partial safety refusal, Q50 echoed the topic of Q45, and Q01 and Q19
+received partial scores. Q29 has an answer but no RAGAS score; its reference
+and RAG answer quote older penalties while the baseline mentions later
+amendments. Agreement with the indexed snapshot is therefore distinct from
+legal correctness on the test date, which was not verified against dated
+authoritative law. These uncertainties limit the comparison.
 
 ### 7.2 Reliability, citation checks, and latency
 
@@ -600,10 +585,12 @@ also limit comparisons between the systems.
 | Total backend time to complete answer: median / P90 | Warm: 2.959 s / 3.998 s (mean 3.333 s; max 8.055 s on Q06); Cold start (Q01): 26.189 s | Same 20 trials (Q01–Q20); Q06 includes a 5.504 s remote embedding spike |
 | Source/citation field populated | 35 of 40 questions labeled answerable; 5 marked N/A | Counts workbook entries, not verified citations within answers |
 | Answer citations present, accessible, relevant, and supporting claims | Not audited | Future work |
-| Failures and quota errors | 0 failures or quota errors in the 20 logged trials; 1 temporary HTTP 404 outage from the remote Modal BGE-M3 endpoint occurred earlier during testing | Observed across the 50-question run (20 logged latency trials); no deliberate stress test |
+| Failures and quota errors | 0 failures or quota errors in the 20 logged rows; 1 temporary HTTP 404 outage from the remote Modal BGE-M3 endpoint occurred earlier during testing | Q01–Q20 of the 50-question evaluation; earlier outage reported separately; no deliberate stress test |
 
-Here, total backend time means the sum of the measured components described
-in Section 6.3, not all backend or browser overhead. P90 is the 90th
+The 20 latency rows use Debug Mode timings from the corresponding Q01–Q20
+answers in the 50-question evaluation. Here, total backend time means the sum
+of the measured components described in Section 6.3, not all backend or
+browser overhead. P90 is the 90th
 percentile [15]: a summary of the slower end of the measurements. Here it uses
 the inclusive percentile calculation on the 19 warm runs.
 
@@ -622,42 +609,33 @@ sums exclude browser and other intervening overhead.*
 
 ### 7.3 User comprehension and experience
 
-| Measure | Result | Participants / tasks |
-| --- | --- | --- |
-| Comprehension score | [PENDING or not conducted] | [PENDING] |
-| Correct task completion and time | [PENDING or not conducted] | [PENDING] |
-| SUS score, if administered | [PENDING or not conducted] | [PENDING] |
-| Manual-search comparison, if conducted | [PENDING or not conducted] | [PENDING] |
-
-> **PENDING:** Discuss observed issues, study limitations, and whether
-> comprehension and accuracy goals from the preliminary presentation were
-> met. Do not infer improved comprehension from usability or speed alone.
+No completed user-study results are reported. The project therefore does not
+establish whether the app improves comprehension or usability; a user study
+is proposed as future work in Section 8.2.
 
 ### 7.4 API quotas and economics
 
-> **PENDING:** This section may not be completed, or may be deleted. Section
-> 4.4 already states that the actual free-tier limits are unclear and were not
-> measured. If this section is deleted, also update the objectives table in
-> Section 2.3 and the introduction reference to quotas; Section 8.2 keeps
-> quota analysis as future work. If kept, report only observed usage and
-> verified prices.
+The figures below are point-in-time observations, not guarantees of current
+limits or production costs. Provider pricing and quota documentation is listed
+in reference [12]. Some observation dates are unconfirmed.
 
-Report **observed** quota behavior separately from **estimated** costs. State
-the provider, plan, region, model, date checked, quota units, and whether
-pricing or limits were actually verified. Free tiers may be conditional or
-change over time; an available free tier is not a guarantee of zero cost.
+| Service / operation | Plan / configuration | Observed limits or usage | Charge or estimated cost |
+| --- | --- | --- | --- |
+| Gemini chat | Google Cloud free tier; observation date unconfirmed | 20 requests/day for Gemini 4 Hydrogen; 15 requests/minute and 500 requests/day for Gemini 3.5 Flash Lite | Not measured |
+| Gemini PDF / query embeddings | Google Cloud; plan details unconfirmed | Usage and applicable embedding quotas not recorded | Not measured |
+| Qdrant storage / requests | Free-tier cluster, Seoul; observation date unconfirmed | 1 node, 0.5 vCPU, 1 GiB RAM and 4 GiB disk; 1.75 GiB disk used at the time | Not measured |
+| Modal query embeddings | Starter plan; December 2, 2026 snapshot | $0.04 total usage displayed for the billing cycle at the time | Actual charge and total project usage not measured |
+| Hosting and other relevant services | Plan unconfirmed | Not recorded | Not measured |
 
-| Service / operation | Plan and date checked | Quota / price source | Observed usage | Observed charge or estimated cost |
-| --- | --- | --- | --- | --- |
-| Gemini chat | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
-| Gemini PDF / query embeddings | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
-| Qdrant storage / requests | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
-| Modal query embeddings, if used | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
-| Hosting and other relevant services | [PENDING] | [PENDING: official URL] | [PENDING] | [PENDING] |
+The Gemini observations show request limits, not verified token quotas.
+The 20 recorded latency trials contained no quota errors; no
+deliberate quota stress test was performed. The Modal usage amount is not a
+confirmed charge or total project cost. Indexing the documents took more than
+10 days, a time cost not included in the provider figures.
 
 **Illustrative estimation template — not a result:**
 
-- Workload: [PENDING] questions per day × [PENDING] days per month.
+- Workload: questions per day and days per month not specified.
 - Estimate chat input/output tokens per question and apply the relevant
   model's input/output rates, accounting for any applicable free allowance.
 - Estimate embedding workload separately for document indexing and queries.
@@ -665,10 +643,6 @@ change over time; an available free tier is not a guarantee of zero cost.
   whether idle resources, cold starts, retries, and taxes are included.
 - Compare the estimate with observed usage or bills if available. Avoid
   claiming an average cost per user without a stated usage model.
-
-> **PENDING:** Document request-per-minute / token-per-minute or other relevant
-> quotas, the date and source of each limit, how limits affected experiments,
-> and any quota errors actually observed.
 
 ## 8. Limitations, Future Work, and Conclusion
 
@@ -688,8 +662,8 @@ Confirmed limitations (known from the design, the code, or the project work):
   collections.
 - Browser confirmation and resource caching are process-local mechanisms,
   not durable cross-worker coordination or user authentication.
-- Test-set size, automated judging (RAGAS), participant recruitment, or a
-  lack of a user study may limit the conclusions.
+- Test-set size, automated judging (RAGAS), participant recruitment, and the
+  incomplete user study limit the conclusions.
 - Healthcare and administrative information can be consequential; users
   should verify current requirements with authoritative sources.
 
@@ -705,9 +679,8 @@ Possible limitations (not established, because the 50-question test set is too s
 - Retrieved chunks may omit necessary context; generated answers and
   citations can be incorrect or unsupported despite grounding instructions.
 
-> **PENDING:** Add privacy and data-handling considerations based on the
-> deployed configuration and provider terms (for example, questions are sent
-> to Modal and Gemini).
+Privacy and data-handling practices, including provider retention and
+applicable terms, were not assessed.
 
 ### 8.2 Future work
 
@@ -718,11 +691,11 @@ Possible limitations (not established, because the 50-question test set is too s
 | Ingestor throughput | Profile the Ingestor to find the bottleneck, then test GPU embedding, larger or overlapped batches, a closer Qdrant region, alternative upload methods, and removing repeated page content before chunking; add incremental refresh for changed pages only | Observed: more than 10 days to index (Section 3.4); causes are untested hypotheses |
 | Retrieval quality | Test other numbers of retrieved chunks, chunk sizes, overlap and reranking; combine dense BGE-M3 vectors with keyword or sparse search [16] and consider metadata filters | The fixed k = 4 was not tuned, and re-retrieved context precision was low; the alternatives have not been tested |
 | Citations and factual support | Audit whether answer citations are present, accessible, relevant and supportive of claims, using human and automated checks; improve source display and clickable URLs where needed | The workbook counts populated source fields, not verified answer-level citations (Section 7.2) |
-| User comprehension and usability | Conduct a user study with representative tasks and comprehension questions, and assess usability, for example with SUS | A study template was prepared but no participants were tested (Section 6.4) |
+| User comprehension and usability | Conduct a user study with representative tasks and comprehension questions, and assess usability, for example with SUS | A study template was prepared; no completed user-study results are reported (Section 6.4) |
 | Authentication, rate limiting, and privacy | Add real user authentication, per-user rate limits, and a reviewed privacy and data-retention policy for questions sent to external providers | Current browser confirmation and caching are process-local (Section 8.1) |
 | Quotas, deployment, and cost | Monitor usage, latency, errors and token consumption; assess resource sizing, provider alternatives, quotas and costs under realistic workloads | Production capacity and costs have not been measured (Sections 4.4 and 7.4) |
 | Follow-up questions | Assess context-aware retrieval and bounded conversation history in the generation prompt | Previous turns are displayed but not used in answering (Section 8.1) |
-| Files Mode data source | Migrate the PDFs used by Files Mode from the sample files hardcoded in the repository to a Google Cloud Storage bucket | Files Mode currently indexes only 921 points from the sample files (Section 3.2) |
+| Files Mode data source | Migrate the PDFs used by Files Mode from the sample files hardcoded in the repository to a Google Cloud Storage bucket | Files Mode currently indexes only 921 points from the sample files (Appendix A) |
 | Chat model flexibility | Add a provider-neutral model layer so the chat model can be switched by configuration among Gemini, OpenAI, xAI, and open-weight models (hosted or self-hosted), with the same prompt and evaluation run on each | Currently only Gemini models are offered (Section 3.3); this would support comparisons of cost and quality |
 | User interface and front-end | Redesign the interface and separate the front-end from the Python back-end: expose retrieval and generation as an API and build the UI in a dedicated web framework (for example Next.js), with better source display, streaming answers, and mobile support | The current UI is a single Streamlit app; a separate front-end could support further product development |
 
@@ -747,13 +720,13 @@ Production costs and capacity remain unmeasured.
 The Ingestor Mode evaluation produced mixed results. The app often recognized when the
 requested information was unavailable, but its answers to questions labeled
 answerable scored lower than the provisional results from prompting Gemini
-directly. A separate review of retrieved document passages (RAGAS) also pointed to
-opportunities to improve search. The scores and their limitations are
-discussed in Section 7.1.
+directly. A separate RAGAS assessment using later re-retrieved passages also
+pointed to opportunities to improve search. The scores and their limitations
+are discussed in Section 7.1.
 
 The findings are limited by the small test set, provisional scores, baseline
 settings that were not confirmed for every question, and the lack of an
-answer-level citation audit or user study. The prototype provides a foundation
+answer-level citation audit or completed user study. The prototype provides a foundation
 for helping students explore official information; further evaluation is needed
 to understand how well it supports them in practice and how it compares with
 general chat models.
@@ -945,18 +918,19 @@ question:
 > Answer:
 
 **No-RAG baseline:** Questions prompted directly to Gemini without the app's
-retrieved passages. The model, prompt and search settings remain to be
-confirmed for each question (Section 6.2).
+retrieved passages. The model, prompt and search settings were not recorded
+for each question (Section 6.2). The four provisional baseline score
+revisions are described in Section 7.1.
 
 **RAGAS:** Context precision and faithfulness were scored separately using a
 Gemini judge at temperature 0 and later re-retrieved document passages. The
-script default is `gemini-3.8-flash`; the judge model used remains to be
-confirmed. Q29 had no recorded RAG answer when RAGAS was run, so the means
+script default is `gemini-3.8-flash`; the judge model used was not recorded.
+Q29 had no recorded RAG answer when RAGAS was run, so the means
 cover 39 questions.
 
-**Latency:** 20 logged trials (Q01–Q20), comprising one cold start and 19 warm
-runs. Results are from the December 18, 2026 workbook; the four provisional
-baseline score revisions are described in Section 7.1.
+**Latency:** The 20 logged rows use Debug Mode timings from Q01–Q20 of the
+December 18, 2026, 50-question evaluation, comprising one cold start and 19
+warm runs.
 
 ### Appendix D — Additional screenshots
 
